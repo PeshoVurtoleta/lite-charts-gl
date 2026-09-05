@@ -1,14 +1,12 @@
 {
   "name": "@zakkster/lite-charts-gl",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0",
   "description": "WebGL2 chart companion to @zakkster/lite-charts. GPU-projected data series for the 100k-1M point range; sibling model, config-parity with lite-charts.",
   "type": "module",
   "main": "./ChartsGL.js",
   "module": "./ChartsGL.js",
-  "types": "./ChartsGL.d.ts",
   "exports": {
     ".": {
-      "types": "./ChartsGL.d.ts",
       "node": "./ChartsGL.js",
       "import": "./ChartsGL.js",
       "default": "./ChartsGL.js"
@@ -17,9 +15,9 @@
   "sideEffects": false,
   "files": [
     "ChartsGL.js",
-    "ChartsGL.d.ts",
     "CHANGELOG.md",
     "README.md",
+    "ROADMAP.md",
     "LICENSE.txt",
     "llms.txt"
   ],

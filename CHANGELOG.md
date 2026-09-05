@@ -4,6 +4,91 @@ All notable changes to `@zakkster/lite-charts-gl` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0] - 2026-09
+
+First publishable release: the alpha surface, gated. No feature work -- this
+release is the torture harness, a truth pass over every version string, one
+proven leak fix, a demo refresh, and blueprint docs.
+
+### Added
+
+- **`VERSION` const**, exported and string-compared to `package.json` by the
+  test suite (the release step-4 gate).
+- **Torture harness** (`npm run torture` -> prints exactly `ok`), modeled on
+  the lite-charts tiers: T0 metamorphic laws (domain fold, scale round-trips,
+  tick laws, LTTB invariants incl. an all-finite sweep, pan/zoom/brush math
+  through the public pipeline), T6 zero-alloc gates (both lite-gc-profiler
+  channels per body: retained bytes/call == 0 AND
+  `{maxMajor: 0, maxPauseMs: 4, maxArrayBuffersGrowth: 0}` across
+  `appendPoints` line + scatter, `decimateLTTB`, append+draw, redraw, and
+  hover/pan/wheel pointer storms, with structural pins on the ring's
+  buffer identity), T7 lifecycle soak (4096 mount/unmount + attach/detach
+  cycles over all three chart types x both mount styles; witnesses:
+  lite-leak tracker to 0, signal-graph delta 0 per cycle, listener census 0,
+  per-cycle GL resource ledger, WeakRef census on sampled contexts), and
+  T9 negative controls. Whole-process control:
+  `CHARTS_GL_TORTURE_BREAK=1 npm run torture` must exit non-zero.
+- **`ROADMAP.md`** (shipped in `files[]`): v0.2 candidates and the deliberate
+  1.0.0 decision gate on rewriting the render core over lite-gl 2.x sinks
+  versus formally retiring the companion brief.
+- Demo: new scene `05 - Stress` (100k/250k/500k/1M selector, a 1/2/4 px
+  point-size toggle that exposes the quad fill-rate curve, continuous
+  redraw loop, masked fps / frame-time / p95 readout measured in-browser
+  with real GPU paint; 1px default -- fill cost scales with
+  `(size x dpr)^2` and the instanced-quad path is fill-rate-bound at 1M),
+  zero-dep `demo/serve.js` root server + `.claude/launch.json`, and a
+  `#profile` hash flag arming `@zakkster/lite-layout-profiler` as a
+  dev-only forced-reflow audit.
+
+### Changed
+
+- **`@zakkster/lite-signal` peer floor `>=1.0.0` -> `>=1.5.0`.** `unmount()`
+  now calls `dispose(api)` (universal since lite-signal 1.1.0); the floor is
+  set at the line the suite and harness actually test against.
+- **`npm test` script** to the suite's glob form
+  (`node --expose-gc --test --test-reporter=spec test/*.test.js`); adds
+  `torture` and `verify` scripts; drops the redundant `test:gc`.
+- **Truth pass.** `llms.txt` header no longer claims `v1.0.0` against an
+  alpha package.json; the ChartsGL.js sibling note now says lite-charts
+  v1.16.0 (was v1.4.0, nine minors stale); the demo header tag reads
+  `VERSION` from the module instead of hardcoding a string.
+- **Dangling `types` references removed** from package.json (`types`,
+  `exports["."].types`, `files[]` entry for `ChartsGL.d.ts`): no `.d.ts`
+  exists in 0.1.0 and a pointer to a nonexistent file is a lie. Types are
+  1.0.0-lane work (see ROADMAP.md).
+- Demo importmap pinned to exact jsdelivr raw-ESM versions
+  (`lite-signal@1.5.0`, `lite-chartforge@1.0.0` + `/vendor`,
+  `lite-ease@1.1.0`); the chartforge scene now actually calls
+  `createSequentialRamp` + `toHexArray` (previously it imported chartforge
+  and silently ran hand-rolled OKLCh math instead) and fails CLOSED with a
+  visible badge when the pinned import is unavailable; frame-loop readouts
+  cache their DOM refs and are masked to ~10Hz per demo law.
+- README rewritten on the LiteSepforge blueprint spine; ASCII scrub across
+  README and CHANGELOG (arrows, em dashes, (c)).
+
+### Fixed
+
+- **Signal-node leak on every chart lifecycle.** lite-signal reclaims a
+  node only on explicit `dispose()`, never via GC -- and `unmount()`
+  disposed the three effects but not the handle's four signals (`view`,
+  `domainVersion`, `brush`, `hover`), permanently retaining 4 registry
+  nodes per create/unmount cycle (unbounded growth in long-running apps,
+  ending in lite-signal's `CapacityError`). `unmount()` now disposes all
+  four on all three chart types; T7 proves graph delta 0 across 4096
+  cycles. Behavior note: reading a handle signal after `unmount()` now
+  surfaces a stale handle (`undefined`) instead of the last value.
+- `npm test` was unrunnable on Node 26 (`node --test test/` resolves the
+  directory as a module and dies with `ERR_MODULE_NOT_FOUND`); the glob
+  form fixes it.
+
+### Tests
+
+- 117 -> 118 (`VERSION` sync gate). The mock WebGL2 context and DOM shims
+  moved to `test/mock-gl.mjs`, shared with the torture harness, and gained
+  a `quiet` mode (no call recording inside zero-alloc windows) plus a
+  create/delete resource ledger for the soak tier. All 117 pre-existing
+  tests pass unmodified.
+
 ## [0.1.0-alpha.1] - 2026-07
 
 ### Fixed
@@ -11,7 +96,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **`setCapacity` grow-after-wrap bug.** When called on a chart whose ring
   had already wrapped, growing capacity would leave `ringWrapped: true` and
   cause the next `appendPoints` to claim the FULL new capacity as live
-  data — including uninitialized Float32Array zeros between the old data
+  data -- including uninitialized Float32Array zeros between the old data
   and the buffer end. That folded (0, 0) into the domain and rendered a
   diagonal line from the real data down to origin. Fix: `setCapacity` now
   always repacks live data to chronological order at positions `[0, N)`
@@ -48,7 +133,7 @@ mirrors lite-charts's config shape so users swap `createLineChart` for
   tick + label divs. `linearTicks` (inline zero-alloc tick generator), 
   `formatTickNumber` (k/M/G suffix), `createLinearScale` (shape-compatible with
   lite-charts's `Scale`), custom `formatX` / `formatY` for i18n or currency
-  formatting. DOM label pool cycles nodes via `display: none` — no per-refresh
+  formatting. DOM label pool cycles nodes via `display: none` -- no per-refresh
   `appendChild`/`removeChild`.
 - **Interactions.** `attachInteractions(chart, opts?)` wires pan (pointer
   drag), zoom (wheel, anchored on cursor data position), brush (drag with
@@ -61,7 +146,7 @@ mirrors lite-charts's config shape so users swap `createLineChart` for
   as two segments when the ring has wrapped so there's no diagonal jump across
   the plot. First `appendPoints` call switches off the reactive `data` path
   (streaming mode is sticky).
-- **Decimation.** `decimateLTTB(inXY, inCount, targetCount, outXY)` — 
+- **Decimation.** `decimateLTTB(inXY, inCount, targetCount, outXY)` -- 
   Largest Triangle Three Buckets downsampling. Preserves visual peaks. 
   Zero-alloc; writes into caller-owned buffer. Users decimate before appending;
   chart cores never decimate implicitly.
@@ -74,7 +159,7 @@ mirrors lite-charts's config shape so users swap `createLineChart` for
   `@zakkster/lite-hueforge` for perceptually-uniform palettes.
 - **Primitives.** `HAS_WEBGL2` feature detection, `compileShader`, 
   `compileProgram`, `cacheUniformLocations`, `createStreamingBuffer`, 
-  `computeDomainInto`, `parseColorInto` — the low-level toolkit used to build
+  `computeDomainInto`, `parseColorInto` -- the low-level toolkit used to build
   the series renderers, exposed for downstream renderer authors.
 - **Mobile gesture handling.** `attachInteractions` sets `touch-action: none`
   on the canvas when any gesture is enabled, restores the original value on
@@ -98,6 +183,6 @@ mirrors lite-charts's config shape so users swap `createLineChart` for
 - Heatmap does not yet support live-updating values (v0.1 uses `STATIC_DRAW`).
   For real-time heatmap streams, use `chart.setPalette` / `chart.setValueRange`
   or recreate the chart.
-- `decimateLTTB` folds the whole ring on every append (O(N)). For 10k+ 
+- `appendPoints` re-folds the whole ring domain on every append (O(N)). For 10k+ 
   points/batch at 60Hz a running min/max approximation is planned.
 - Single series per chart. Multi-series stacking arrives in v0.2.

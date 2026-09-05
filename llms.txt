@@ -1,4 +1,4 @@
-# @zakkster/lite-charts-gl (v1.0.0)
+# @zakkster/lite-charts-gl (v0.1.0)
 
 WebGL2 chart companion to @zakkster/lite-charts. GPU-projected series for 100k-1M points where Canvas2D falls off a cliff. Single-file ESM, zero-GC render, peer on @zakkster/lite-signal.
 
@@ -25,7 +25,7 @@ Heatmap: values (Float32Array + rows/cols, OR number[][]),
 chart.canvas             HTMLCanvasElement
 chart.gl                 WebGL2RenderingContext
 chart.mount(target)      HTMLElement | HTMLCanvasElement -> chart (chainable)
-chart.unmount()          teardown; disposes all effects, GL resources
+chart.unmount()          teardown; disposes all effects, handle signals, GL resources
 chart.redraw()           schedule a draw
 chart.activeDomain       Float32Array(4) [xMin, yMin, xMax, yMax] (read-only view)
 chart.domainVersion      signal(number) monotonic; bumps on domain OR resize
@@ -111,6 +111,7 @@ or @zakkster/lite-hueforge and pass the Uint8Array as heatmap.palette.
 
 ## Primitives (advanced)
 
+VERSION                       string; equals package.json version exactly
 HAS_WEBGL2                    boolean (feature detect)
 compileShader(gl, type, src)  -> WebGLShader; throws with info log
 compileProgram(gl, vs, fs)    -> WebGLProgram
@@ -124,7 +125,7 @@ parseColorInto(colorString, outFloat32Array4) -> void
 ## Composition matrix
 
 Peer                              Role
-@zakkster/lite-signal             Required. Reactivity core.
+@zakkster/lite-signal             Required peer (>=1.5.0). Reactivity core.
 @zakkster/lite-charts             Optional. Config-shape parity.
 @zakkster/lite-axis               Optional. Log/time ticks, formatters.
 @zakkster/lite-color-engine       Optional. Perceptually-uniform palettes.
@@ -135,9 +136,13 @@ Peer                              Role
 
 ## Testing
 
-npm test          -> node --test test/  (117 tests)
-npm run test:gc   -> node --expose-gc --test test/
+npm test          -> node --expose-gc --test --test-reporter=spec test/*.test.js  (118 tests)
+npm run torture   -> node --expose-gc test/torture.mjs; lite-leak +
+                     lite-gc-profiler gates (laws, zero-alloc, lifecycle
+                     soak, negative controls) -> prints exactly "ok"
+npm run verify    -> test + torture, the publish gate
 
 Uses a mocked WebGL2 context that records the call sequence. Verifies exact
 GL call arguments (draw modes, uniform values, buffer operations) without
-requiring a browser.
+requiring a browser. The torture tiers drive the same mock in quiet mode so
+the gates measure the library, not the fixture.

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
     createLineChartGL,
     createScatterChartGL,
@@ -18,7 +19,8 @@ import {
     attachAxes,
     attachInteractions,
     decimateLTTB,
-    HAS_WEBGL2
+    HAS_WEBGL2,
+    VERSION
 } from '../ChartsGL.js';
 
 // Mock WebGL2 context + DOM shims live in ./mock-gl.mjs (shared with the
@@ -2132,4 +2134,13 @@ test('resize: sizeEffect bumps domainVersion so axes re-render on canvas resize'
     } finally {
         uninstallDomShim();
     }
+});
+
+// -------------------------------------------------------------------
+// Version sync -- the /release step-4 gate
+// -------------------------------------------------------------------
+
+test('VERSION matches package.json version exactly (string compare)', function () {
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+    assert.equal(VERSION, pkg.version);
 });

@@ -163,6 +163,19 @@ function gatePointerStorms(prng) {
             fireShared(canvas, 'pointermove', (i & 255) + 0.5, 90 + ((i * 7) & 63));
         };
         gateBoth('T6.hover', hotHover, { ops: 4000, warmup: 400 }, { iterations: 4000, batches: 6 }, false);
+        // Progress pin: a cursor placed EXACTLY on a data point must hit --
+        // proves the storm drove the real handler chain, not a silent
+        // early-return that would pass the gates vacuously.
+        {
+            const dom = chart.activeDomain;
+            const xy = chart._xy;
+            const px = (xy[256] - dom[0]) / (dom[2] - dom[0]) * 400;
+            const py = 200 - (xy[257] - dom[1]) / (dom[3] - dom[1]) * 200;
+            fireShared(canvas, 'pointermove', px, py);
+            const hv = chart.hover.peek();
+            check(hv != null && (hv.dataIndex | 0) === 128,
+                () => 'T6.hover: on-point probe missed (got ' + JSON.stringify(hv) + ') -- storm may be vacuous');
+        }
         h.detach();
 
         // Pan-drag storm: anchor once outside the window, then move floods.
@@ -172,6 +185,8 @@ function gatePointerStorms(prng) {
             fireShared(canvas, 'pointermove', 100 + (i & 127), 60 + ((i >> 1) & 63));
         };
         gateBoth('T6.pan', hotPan, { ops: 4000, warmup: 400 }, { iterations: 4000, batches: 6 }, false);
+        // Progress pin: the drag storm must have applied a pan.
+        check(chart.view.peek() != null, () => 'T6.pan: storm never set chart.view -- vacuous window');
         canvas.dispatchEvent(makeEvent('pointerup', 200, 100));
         chart.view.set(null);
         h.detach();
@@ -183,6 +198,8 @@ function gatePointerStorms(prng) {
             fireShared(canvas, 'wheel', 200, 100, false, (i & 1) === 0 ? 60 : -60);
         };
         gateBoth('T6.wheel', hotWheel, { ops: 4000, warmup: 400 }, { iterations: 4000, batches: 6 }, false);
+        // Progress pin: the wheel storm must have applied a zoom.
+        check(chart.view.peek() != null, () => 'T6.wheel: storm never set chart.view -- vacuous window');
         chart.view.set(null);
         h.detach();
 

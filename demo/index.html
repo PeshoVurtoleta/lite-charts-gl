@@ -242,7 +242,7 @@
 <body>
 
 <header>
-    <h1><span class="pkg">@zakkster/</span>lite-charts-gl<span class="tag">v0.1.0-alpha.1</span></h1>
+    <h1><span class="pkg">@zakkster/</span>lite-charts-gl<span class="tag" id="pkg-version">v--</span></h1>
 </header>
 
 <nav id="tabs">
@@ -250,6 +250,7 @@
     <button data-scene="2">02 &middot; Interactions</button>
     <button data-scene="3">03 &middot; Streaming</button>
     <button data-scene="4">04 &middot; Chartforge palette</button>
+    <button data-scene="5">05 &middot; Stress</button>
 </nav>
 
 <main>
@@ -403,11 +404,11 @@
          ============================================================ -->
     <section class="scene" data-scene="4">
         <h2>Chartforge palette</h2>
-        <p class="lede">Design a perceptually-linear ramp in <code>@zakkster/lite-chartforge</code>, then feed the resulting stops straight into the heatmap. Chartforge audits the ramp for CVD safety and gamut coverage; the resulting RGB tuples pack into the <code>Uint8Array</code> that <code>createPaletteTexture</code> expects.</p>
+        <p class="lede">Design a perceptually-linear OKLCh ramp in <code>@zakkster/lite-chartforge</code> (pinned CDN import), export hex stops through its <code>./vendor</code> surface, and pack them with this package's own <code>parseColorInto</code> into the <code>Uint8Array</code> that <code>createPaletteTexture</code> expects. If the import fails, the scene fails closed -- no silent fallback math.</p>
 
         <div class="grid-side">
             <div class="panel">
-                <div class="panel-title">Heatmap consuming chartforge palette</div>
+                <div class="panel-title">Heatmap consuming chartforge palette <span class="badge" id="s4-status">loading chartforge</span></div>
                 <div class="chart-host tall" id="s4-host"></div>
                 <div class="swatch-row" id="s4-swatches"></div>
             </div>
@@ -444,12 +445,58 @@
   steps: 256
 });
 
-<span class="c">// 2. Extract RGB stops</span>
-<span class="k">const</span> rgba = <span class="k">new</span> Uint8Array(256*4);
-<span class="c">// (chartforge -> RGB -> our format)</span>
+<span class="c">// 2. Hex stops via ./vendor</span>
+<span class="k">const</span> hexes = toHexArray(ramp);
 
-<span class="c">// 3. Feed the heatmap</span>
+<span class="c">// 3. Pack + feed the heatmap</span>
+<span class="k">const</span> rgba = <span class="k">new</span> Uint8Array(256*4);
+<span class="c">// parseColorInto(hexes[i]) -> bytes</span>
 chart.setPalette(rgba);</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ============================================================
+         SCENE 5 -- Stress: the 100k-1M range the package exists for
+         ============================================================ -->
+    <section class="scene" data-scene="5">
+        <h2>Stress</h2>
+        <p class="lede">The reason this package exists: the 100k-1M point range where Canvas2D falls off a cliff. One scatter series, GPU-projected, redrawn every frame while you pan (drag) and zoom (wheel). The fps / frame-time readout is measured live in <em>your</em> browser with real GPU paint included -- honest numbers, labeled with the capture environment. Know what you are measuring: each point draws as an <em>instanced, alpha-blended quad</em> of (size x dpr)^2 fragments whose shape shader uses <code>discard</code>, so at 1M points the load is fill-rate, not JavaScript -- the point-size toggle below shows that curve directly. The gl.POINTS sink path that removes this wall is the deliberate 1.0.0 decision (see ROADMAP.md).</p>
+
+        <div class="grid-side">
+            <div class="panel">
+                <div class="panel-title">Scatter under continuous redraw <span class="badge ok" id="s5-mode">idle</span></div>
+                <div class="chart-host" id="s5-host"></div>
+            </div>
+            <div>
+                <div class="panel">
+                    <div class="panel-title">Load</div>
+                    <div class="row" id="s5-counts">
+                        <button class="btn primary" data-n="100000">100k</button>
+                        <button class="btn" data-n="250000">250k</button>
+                        <button class="btn" data-n="500000">500k</button>
+                        <button class="btn" data-n="1000000">1M</button>
+                    </div>
+                    <div class="row" id="s5-sizes">
+                        <label>Point size</label>
+                        <button class="btn primary" data-ps="1">1 px</button>
+                        <button class="btn" data-ps="2">2 px</button>
+                        <button class="btn" data-ps="4">4 px</button>
+                    </div>
+                    <div class="row">
+                        <button class="btn primary" id="s5-play">Start redraw loop</button>
+                    </div>
+                    <div style="font-size: 0.7rem; color: var(--text-faint); margin-top: 0.5rem;">Drag to pan, wheel to zoom -- with the loop running, every frame re-projects the full series. This is a deliberate max-load stress: expect fans. Stop ends it; the scene starts idle.</div>
+                </div>
+                <div class="panel">
+                    <div class="panel-title">Measured (this browser, real GPU)</div>
+                    <div class="kv">
+                        <span class="k">Points</span><span class="v" id="s5-count">--</span>
+                        <span class="k">Frame mean</span><span class="v" id="s5-ft">-- ms</span>
+                        <span class="k">Frame p95</span><span class="v" id="s5-p95">-- ms</span>
+                        <span class="k">FPS</span><span class="v green" id="s5-fps">--</span>
+                    </div>
                 </div>
             </div>
         </div>
@@ -457,16 +504,18 @@ chart.setPalette(rgba);</div>
 </main>
 
 <footer>
-    Serve this file with any static server (<code>npx serve .</code>).<br>
+    Run <code>node demo/serve.js</code> from the repo root (it serves the root so the importmap can reach <code>../ChartsGL.js</code>), then open <code>http://localhost:8080/demo/</code>.<br>
     Requires a browser with WebGL2. Live in Bulgaria &middot; MIT &copy; Zahary Shinikchiev
 </footer>
 
 <script type="importmap">
 {
     "imports": {
-        "@zakkster/lite-signal":     "https://esm.sh/@zakkster/lite-signal",
-        "@zakkster/lite-charts-gl":  "../ChartsGL.js",
-        "@zakkster/lite-chartforge": "https://esm.sh/@zakkster/lite-chartforge"
+        "@zakkster/lite-signal":            "https://cdn.jsdelivr.net/npm/@zakkster/lite-signal@1.5.0/Signal.js",
+        "@zakkster/lite-ease":              "https://cdn.jsdelivr.net/npm/@zakkster/lite-ease@1.1.0/LiteEase.js",
+        "@zakkster/lite-charts-gl":         "../ChartsGL.js",
+        "@zakkster/lite-chartforge":        "https://cdn.jsdelivr.net/npm/@zakkster/lite-chartforge@1.0.0/Chartforge.js",
+        "@zakkster/lite-chartforge/vendor": "https://cdn.jsdelivr.net/npm/@zakkster/lite-chartforge@1.0.0/Vendor.js"
     }
 }
 </script>
@@ -476,7 +525,7 @@ import { signal, effect, computed } from '@zakkster/lite-signal';
 import {
     createLineChartGL, createScatterChartGL, createHeatmapChartGL,
     attachAxes, attachInteractions, decimateLTTB,
-    paletteFromGradient, parseColorInto
+    paletteFromGradient, parseColorInto, VERSION
 } from '@zakkster/lite-charts-gl';
 
 // -------------------------------------------------------------------
@@ -485,6 +534,31 @@ import {
 const $ = id => document.getElementById(id);
 const $tabs = document.getElementById('tabs');
 const $scenes = document.querySelectorAll('main > section.scene');
+
+// The version tag reads the module, so it can never go stale against the
+// package (the previous hardcoded tag is how the sibling demo drifted).
+$('pkg-version').textContent = 'v' + VERSION;
+
+// 10Hz-ish gate for pointer/frame-driven readouts: per demo law, no
+// toFixed/textContent at event rate. Leading edge writes immediately,
+// a single trailing timer flushes the final value of a burst.
+function makeReadout(ms) {
+    let last = 0;
+    let timer = 0;
+    return function gate(write) {
+        const now = performance.now();
+        if (now - last >= ms) {
+            last = now;
+            write();
+        } else if (!timer) {
+            timer = setTimeout(function () {
+                timer = 0;
+                last = performance.now();
+                write();
+            }, ms);
+        }
+    };
+}
 
 // Tab routing
 $tabs.addEventListener('click', (e) => {
@@ -519,11 +593,12 @@ $tabs.addEventListener('click', (e) => {
     attachAxes(lineChart, { tickCount: 4 });
 
     $('s1-line-count').textContent = fmt(lineChart.pointCount);
+    const $s1DomX = $('s1-line-domx'), $s1DomY = $('s1-line-domy');
     effect(() => {
         lineChart.domainVersion();
         const d = lineChart.activeDomain;
-        $('s1-line-domx').textContent = fmt2(d[0]) + '  ' + fmt2(d[2]);
-        $('s1-line-domy').textContent = fmt2(d[1]) + '  ' + fmt2(d[3]);
+        $s1DomX.textContent = fmt2(d[0]) + '  ' + fmt2(d[2]);
+        $s1DomY.textContent = fmt2(d[1]) + '  ' + fmt2(d[3]);
     });
 
     // --- Scatter: 50k-point cluster
@@ -551,10 +626,11 @@ $tabs.addEventListener('click', (e) => {
     attachAxes(scatChart, { tickCount: 4 });
 
     effect(() => scatChart.setPointShape(scatterShape()));
+    const $s1SizeVal = $('s1-scatter-size-val');
     effect(() => {
         const s = scatterSize();
         scatChart.setPointSize(s);
-        $('s1-scatter-size-val').textContent = String(s);
+        $s1SizeVal.textContent = String(s);
     });
 
     $('s1-scatter-shape').addEventListener('change', (e) => scatterShape.set(e.target.value));
@@ -617,41 +693,51 @@ $tabs.addEventListener('click', (e) => {
         hoverThresholdPx: 15
     });
 
-    // Live readouts bound to signals
-    effect(() => {
-        chart.domainVersion();
+    // Live readouts bound to signals. DOM refs cached once; writes gated
+    // to ~10Hz (pan/hover fire these at rAF rate during a drag).
+    const $vXmin = $('s2-view-xmin'), $vXmax = $('s2-view-xmax');
+    const $vYmin = $('s2-view-ymin'), $vYmax = $('s2-view-ymax');
+    const $bStatus = $('s2-brush-status'), $bX = $('s2-brush-x'), $bY = $('s2-brush-y');
+    const $hIdx = $('s2-hover-idx'), $hX = $('s2-hover-x'), $hY = $('s2-hover-y');
+    const viewGate = makeReadout(100);
+    const brushGate = makeReadout(100);
+    const hoverGate = makeReadout(100);
+    const writeView = () => {
         const d = chart.activeDomain;
-        $('s2-view-xmin').textContent = fmt2(d[0]);
-        $('s2-view-xmax').textContent = fmt2(d[2]);
-        $('s2-view-ymin').textContent = fmt2(d[1]);
-        $('s2-view-ymax').textContent = fmt2(d[3]);
-    });
-    effect(() => {
-        const b = chart.brush();
+        $vXmin.textContent = fmt2(d[0]);
+        $vXmax.textContent = fmt2(d[2]);
+        $vYmin.textContent = fmt2(d[1]);
+        $vYmax.textContent = fmt2(d[3]);
+    };
+    const writeBrush = () => {
+        const b = chart.brush.peek();
         if (!b) {
-            $('s2-brush-status').textContent = 'idle';
-            $('s2-brush-status').className = 'v';
-            $('s2-brush-x').textContent = '--';
-            $('s2-brush-y').textContent = '--';
+            $bStatus.textContent = 'idle';
+            $bStatus.className = 'v';
+            $bX.textContent = '--';
+            $bY.textContent = '--';
         } else {
-            $('s2-brush-status').textContent = b.committed ? 'committed' : 'dragging';
-            $('s2-brush-status').className = 'v ' + (b.committed ? 'green' : 'amber');
-            $('s2-brush-x').textContent = fmt2(b.xMin) + '  ' + fmt2(b.xMax);
-            $('s2-brush-y').textContent = fmt2(b.yMin) + '  ' + fmt2(b.yMax);
+            $bStatus.textContent = b.committed ? 'committed' : 'dragging';
+            $bStatus.className = 'v ' + (b.committed ? 'green' : 'amber');
+            $bX.textContent = fmt2(b.xMin) + '  ' + fmt2(b.xMax);
+            $bY.textContent = fmt2(b.yMin) + '  ' + fmt2(b.yMax);
         }
-    });
-    effect(() => {
-        const h = chart.hover();
+    };
+    const writeHover = () => {
+        const h = chart.hover.peek();
         if (!h) {
-            $('s2-hover-idx').textContent = '--';
-            $('s2-hover-x').textContent = '--';
-            $('s2-hover-y').textContent = '--';
+            $hIdx.textContent = '--';
+            $hX.textContent = '--';
+            $hY.textContent = '--';
         } else {
-            $('s2-hover-idx').textContent = h.dataIndex;
-            $('s2-hover-x').textContent = fmt2(h.x);
-            $('s2-hover-y').textContent = fmt2(h.y);
+            $hIdx.textContent = h.dataIndex;
+            $hX.textContent = fmt2(h.x);
+            $hY.textContent = fmt2(h.y);
         }
-    });
+    };
+    effect(() => { chart.domainVersion(); viewGate(writeView); });
+    effect(() => { chart.brush(); brushGate(writeBrush); });
+    effect(() => { chart.hover(); hoverGate(writeHover); });
 
     $('s2-reset-view').addEventListener('click', () => chart.view.set(null));
 })();
@@ -677,20 +763,22 @@ $tabs.addEventListener('click', (e) => {
     let feedT = 0;
     let rafId = 0;
     let lastFrameTs = 0;
-    const frameTimes = new Float32Array(60);
+    const frameTimes = new Float32Array(64);   // power-of-2 ring, & 63 mask
     let frameIdx = 0;
+
+    // Frame-loop DOM refs cached once; per-frame lookups are a law violation.
+    const $s3CapVal = $('s3-cap-val'), $s3BatchVal = $('s3-batch-val');
+    const $s3State = $('s3-state'), $s3Total = $('s3-total');
+    const $s3Count = $('s3-count'), $s3Ft = $('s3-ft'), $s3Fps = $('s3-fps');
 
     effect(() => {
         chart.setCapacity(cap());
-        $('s3-cap-val').textContent = String(cap());
+        $s3CapVal.textContent = String(cap());
     });
-    effect(() => $('s3-batch-val').textContent = String(batch()));
-    effect(() => $('s3-state').textContent = state());
-    effect(() => $('s3-total').textContent = fmt(total()));
-    effect(() => {
-        chart.domainVersion();
-        $('s3-count').textContent = fmt(chart.pointCount);
-    });
+    effect(() => $s3BatchVal.textContent = String(batch()));
+    effect(() => $s3State.textContent = state());
+    // Points-held / total / frame-time readouts are written from the
+    // masked block inside tick() -- never at frame rate.
 
     // Sliders / buttons
     $('s3-cap').addEventListener('input',   (e) => cap.set(+e.target.value));
@@ -700,28 +788,42 @@ $tabs.addEventListener('click', (e) => {
         chart.clearPoints();
         total.set(0);
         feedT = 0;
+        $s3Count.textContent = fmt(chart.pointCount);
+        $s3Total.textContent = fmt(0);
     });
     $('s3-play').addEventListener('click', () => {
         if (state.peek() === 'running') stopFeed();
         else startFeed();
     });
 
-    // Scratch buffers -- reused every frame, zero allocation.
+    // Scratch buffers -- reused every frame. The append views are cached
+    // and recut ONLY when the batch size changes (slider rate): .subarray()
+    // allocates a view object, so cutting one per frame would break the
+    // frame-loop zero-alloc law.
     const feedScratch     = new Float32Array(1000);
     const decimateScratch = new Float32Array(400);
+    let feedView = feedScratch.subarray(0, 20);        // batch default is 10 points
+    let feedViewLen = 10;
+    let decView = decimateScratch.subarray(0, 8);
+    let decViewLen = 4;
 
     function tick(ts) {
         if (state.peek() !== 'running') return;
         // Frame-time tracking
         const dt = lastFrameTs ? ts - lastFrameTs : 16;
         lastFrameTs = ts;
-        frameTimes[frameIdx] = dt;
-        frameIdx = (frameIdx + 1) & 63;
-        let mean = 0;
-        for (let i = 0; i < 60; i++) mean += frameTimes[i];
-        mean /= 60;
-        $('s3-ft').textContent = mean.toFixed(2) + ' ms';
-        $('s3-fps').textContent = (1000 / mean).toFixed(0);
+        frameTimes[frameIdx & 63] = dt;
+        frameIdx++;
+        // ~10Hz masked readout: toFixed/textContent are banned at frame rate.
+        if ((frameIdx & 7) === 0) {
+            let mean = 0;
+            for (let i = 0; i < 64; i++) mean += frameTimes[i];
+            mean /= 64;
+            $s3Ft.textContent = mean.toFixed(2) + ' ms';
+            $s3Fps.textContent = (1000 / mean).toFixed(0);
+            $s3Count.textContent = fmt(chart.pointCount);
+            $s3Total.textContent = fmt(total.peek());
+        }
 
         // Generate a batch
         const n = Math.min(batch.peek(), feedScratch.length >> 1);
@@ -739,10 +841,12 @@ $tabs.addEventListener('click', (e) => {
         if (lttb.peek() && n > 20) {
             const target = Math.max(4, Math.floor(n * 0.4));
             const k = decimateLTTB(feedScratch, n, target, decimateScratch);
-            chart.appendPoints(decimateScratch.subarray(0, k * 2));
+            if (k !== decViewLen) { decView = decimateScratch.subarray(0, k * 2); decViewLen = k; }
+            chart.appendPoints(decView);
             total.set(total.peek() + k);
         } else {
-            chart.appendPoints(feedScratch.subarray(0, n * 2));
+            if (n !== feedViewLen) { feedView = feedScratch.subarray(0, n * 2); feedViewLen = n; }
+            chart.appendPoints(feedView);
             total.set(total.peek() + n);
         }
         rafId = requestAnimationFrame(tick);
@@ -762,6 +866,9 @@ $tabs.addEventListener('click', (e) => {
         $('s3-play').classList.add('primary');
         $('s3-play').classList.remove('warn');
         if (rafId) cancelAnimationFrame(rafId);
+        // Flush the masked readouts so the final state is on screen.
+        $s3Count.textContent = fmt(chart.pointCount);
+        $s3Total.textContent = fmt(total.peek());
     }
 })();
 
@@ -769,16 +876,28 @@ $tabs.addEventListener('click', (e) => {
 // SCENE 4 -- Chartforge palette composition
 // -------------------------------------------------------------------
 (async function boot_s4() {
-    // Chartforge import is soft-loaded: if it fails (offline / esm.sh
-    // rate limit), we fall back to a manual OKLCh -> RGB conversion so
-    // the scene still works.
+    // Chartforge is a real, PINNED dependency of this scene (see the
+    // importmap). If the CDN import fails the scene fails CLOSED: the
+    // badge says so and the ramp controls stay dead -- no hand-rolled
+    // color math silently impersonating chartforge.
+    const $status = $('s4-status');
     let createSequentialRamp = null;
+    let toHexArray = null;
     try {
-        const chartforge = await import('@zakkster/lite-chartforge');
-        createSequentialRamp = chartforge.createSequentialRamp;
+        const cf = await import('@zakkster/lite-chartforge');
+        const vendor = await import('@zakkster/lite-chartforge/vendor');
+        createSequentialRamp = cf.createSequentialRamp;
+        toHexArray = vendor.toHexArray;
+        if (typeof createSequentialRamp !== 'function' || typeof toHexArray !== 'function') {
+            throw new Error('unexpected chartforge surface');
+        }
     } catch (_) {
-        // Fallback path used below.
+        $status.textContent = 'chartforge unavailable -- pinned CDN import failed';
+        $status.className = 'badge warn';
+        return;
     }
+    $status.textContent = 'chartforge@1.0.0';
+    $status.className = 'badge ok';
 
     // Heatmap host with a peaks-and-valleys signal.
     const COLS = 96, ROWS = 64;
@@ -813,12 +932,12 @@ $tabs.addEventListener('click', (e) => {
     effect(() => $('s4-c-val').textContent     = String(chr()));
     effect(() => $('s4-ldiff-val').textContent = String(ldiff()));
 
-    // The important composition: chartforge ramp -> RGBA Uint8Array
-    // For the demo we implement OKLCh -> sRGB inline (the same math
-    // chartforge uses internally, exposed here for clarity). In real
-    // apps, import { toRgbArray } from '@zakkster/lite-chartforge/vendor'.
+    // The composition this scene exists to show:
+    //   chartforge ramp -> ./vendor hex stops -> parseColorInto -> RGBA
+    //   Uint8Array -> chart.setPalette. Slider-driven, not a frame loop.
     const STOPS = 256;
     const rgba = new Uint8Array(STOPS * 4);
+    const _stop = new Float32Array(4);   // parseColorInto scratch, reused
     const _swatches = $('s4-swatches');
     // Pre-build 8 swatch divs for the strip
     for (let i = 0; i < 8; i++) {
@@ -832,41 +951,151 @@ $tabs.addEventListener('click', (e) => {
         const L0 = 0.95 - ldiff() / 100 * 0.75;  // start L
         const L1 = 0.95;                          // end L
         const H0 = h0(), H1 = h1(), C = chr() / 100;
+        // 1. Design the ramp in chartforge (OKLCh endpoints).
+        const ramp = createSequentialRamp({
+            from: { l: L0, c: C, h: H0 },
+            to:   { l: L1, c: C, h: H1 },
+            steps: STOPS
+        });
+        // 2. Export hex stops via the vendor surface.
+        const hexes = toHexArray(ramp);
+        const n = hexes.length;
+        // 3. Pack into the RGBA bytes createPaletteTexture expects.
         for (let i = 0; i < STOPS; i++) {
-            const t = i / (STOPS - 1);
-            const L = L0 + (L1 - L0) * t;
-            // Shortest hue path
-            let dh = H1 - H0;
-            if (dh > 180) dh -= 360;
-            if (dh < -180) dh += 360;
-            const H = H0 + dh * t;
-            // OKLCh -> Oklab
-            const Hrad = H * Math.PI / 180;
-            const a = C * Math.cos(Hrad);
-            const b = C * Math.sin(Hrad);
-            // Oklab -> linear sRGB (Bjorn Ottosson's matrices)
-            const l = L + 0.3963377774 * a + 0.2158037573 * b;
-            const m = L - 0.1055613458 * a - 0.0638541728 * b;
-            const s = L - 0.0894841775 * a - 1.2914855480 * b;
-            const l3 = l * l * l, m3 = m * m * m, s3 = s * s * s;
-            let r =  4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3;
-            let g = -1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3;
-            let b2 = -0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3;
-            // Gamma encode + clamp
-            r = _lin2srgb(r); g = _lin2srgb(g); b2 = _lin2srgb(b2);
-            rgba[i * 4]     = Math.max(0, Math.min(255, Math.round(r  * 255)));
-            rgba[i * 4 + 1] = Math.max(0, Math.min(255, Math.round(g  * 255)));
-            rgba[i * 4 + 2] = Math.max(0, Math.min(255, Math.round(b2 * 255)));
+            const src = n === STOPS ? i : Math.round(i * (n - 1) / (STOPS - 1));
+            parseColorInto(hexes[src], _stop);
+            rgba[i * 4]     = (_stop[0] * 255 + 0.5) | 0;
+            rgba[i * 4 + 1] = (_stop[1] * 255 + 0.5) | 0;
+            rgba[i * 4 + 2] = (_stop[2] * 255 + 0.5) | 0;
             rgba[i * 4 + 3] = 255;
         }
         heat.setPalette(rgba);
-        // Update swatch strip preview
+        // Update swatch strip preview straight from the hex stops.
         for (let i = 0; i < 8; i++) {
-            const idx = Math.floor(i * (STOPS - 1) / 7) * 4;
-            _swatchDivs[i].style.background =
-                'rgb(' + rgba[idx] + ',' + rgba[idx + 1] + ',' + rgba[idx + 2] + ')';
+            _swatchDivs[i].style.background = hexes[Math.round(i * (n - 1) / 7)];
         }
     });
+})();
+
+// -------------------------------------------------------------------
+// SCENE 5 -- Stress: 100k-1M points under continuous redraw
+// -------------------------------------------------------------------
+(function boot_s5() {
+    // Frame-loop DOM refs cached once.
+    const $mode = $('s5-mode'), $count = $('s5-count');
+    const $ft = $('s5-ft'), $p95 = $('s5-p95'), $fps = $('s5-fps');
+    const $play = $('s5-play'), $counts = $('s5-counts');
+
+    // One master buffer, generated once with a seeded LCG walk so every
+    // load of N points is a subarray view -- no per-load generation.
+    const MAXN = 1000000;
+    const master = new Float32Array(MAXN * 2);
+    {
+        let s = 0x2545f491 >>> 0;
+        let y = 0;
+        for (let i = 0; i < MAXN; i++) {
+            s = (s * 1664525 + 1013904223) >>> 0;
+            y += (s / 4294967296 - 0.5) * 2;
+            master[i * 2] = i;
+            master[i * 2 + 1] = y + Math.sin(i * 0.0004) * 220;
+        }
+    }
+
+    const chart = createScatterChartGL({
+        data: [],
+        color: '#34fdb0',
+        pointShape: 'circle',
+        pointSize: 1,      // 1px default: visually right at 1M density, and
+                           // fill cost scales with (size x dpr)^2 -- the toggle
+                           // below exposes that curve on purpose.
+        width: 800, height: 400
+    });
+    chart.mount($('s5-host'));
+    attachInteractions(chart, { pan: true, zoom: true, brush: false, hover: false });
+
+    // Frame-time ring: power-of-2 length, & 127 mask. The readout waits
+    // for a FULL ring (128 frames, ~2s) so p95 always sorts the whole
+    // preallocated scratch in place -- no per-readout subarray views,
+    // no allocation anywhere in the loop.
+    const frameTimes = new Float64Array(128);
+    const sortScratch = new Float64Array(128);
+    let fIdx = 0;
+    let lastTs = 0;
+    let rafId = 0;
+    let running = false;
+
+    function loadN(n) {
+        chart.setCapacity(n);
+        chart.clearPoints();
+        chart.appendPoints(master.subarray(0, n * 2));
+        chart.view.set(null);
+        $count.textContent = fmt(n);
+        fIdx = 0;          // re-warm the ring: old frame times measured a
+        lastTs = 0;        // different load
+    }
+
+    function tick(ts) {
+        if (!running) return;
+        const dt = lastTs ? ts - lastTs : 16.7;
+        lastTs = ts;
+        frameTimes[fIdx & 127] = dt;
+        fIdx++;
+        // Masked readout (~every 8 frames): toFixed/textContent never at
+        // frame rate. Reports only once the ring is FULL (128 samples).
+        if ((fIdx & 7) === 0 && fIdx >= 128) {
+            let mean = 0;
+            for (let i = 0; i < 128; i++) {
+                mean += frameTimes[i];
+                sortScratch[i] = frameTimes[i];
+            }
+            mean /= 128;
+            sortScratch.sort();
+            const p95 = sortScratch[121];   // 0.95 * 128
+            $ft.textContent = mean.toFixed(2) + ' ms';
+            $p95.textContent = p95.toFixed(2) + ' ms';
+            $fps.textContent = (1000 / mean).toFixed(0);
+        }
+        chart.redraw();
+        rafId = requestAnimationFrame(tick);
+    }
+
+    function start() {
+        running = true;
+        fIdx = 0;
+        lastTs = 0;
+        $mode.textContent = 'redrawing every frame';
+        $play.textContent = 'Stop';
+        $play.classList.remove('primary');
+        $play.classList.add('warn');
+        rafId = requestAnimationFrame(tick);
+    }
+    function stop() {
+        running = false;
+        if (rafId) cancelAnimationFrame(rafId);
+        $mode.textContent = 'idle';
+        $play.textContent = 'Start redraw loop';
+        $play.classList.add('primary');
+        $play.classList.remove('warn');
+    }
+
+    $play.addEventListener('click', () => { if (running) stop(); else start(); });
+    $counts.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-n]');
+        if (!btn) return;
+        $counts.querySelectorAll('button').forEach(b => b.classList.toggle('primary', b === btn));
+        loadN(+btn.dataset.n);
+    });
+    const $sizes = $('s5-sizes');
+    $sizes.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-ps]');
+        if (!btn) return;
+        $sizes.querySelectorAll('button').forEach(b => b.classList.toggle('primary', b === btn));
+        chart.setPointSize(+btn.dataset.ps);
+        fIdx = 0;          // fill load changed; re-warm the readout ring
+        lastTs = 0;
+    });
+
+    loadN(100000);
 })();
 
 // -------------------------------------------------------------------
@@ -885,10 +1114,19 @@ function extractStride(interleaved, offset) {
     for (let i = 0; i < n; i++) out[i] = interleaved[i * 2 + offset];
     return out;
 }
-function _lin2srgb(x) {
-    if (x <= 0) return 0;
-    if (x >= 1) return 1;
-    return x < 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055;
+
+// -------------------------------------------------------------------
+// Dev instrument -- forced-reflow audit behind #profile (never in a
+// normal load; allocates by design, so never inside a measured loop).
+// Drive the scenes, then read window.__layout.summary() in the console:
+// a clean demo reports violationCount === 0. Call __layout.destroy()
+// when done.
+// -------------------------------------------------------------------
+if (location.hash === '#profile') {
+    import('https://cdn.jsdelivr.net/npm/@zakkster/lite-layout-profiler@1.7.0/LayoutProfiler.js').then((m) => {
+        window.__layout = m.createLayoutProfiler({ warnToConsole: true });
+        console.log('[demo] lite-layout-profiler armed; __layout.summary() after driving scenes');
+    });
 }
 </script>
 

@@ -39,6 +39,21 @@ const SAMPLE_EVERY = 64;
 
 const _NOOP = function () {};
 
+// A canvas in a real page always has a parent; attachAxes fails closed
+// without one, so canvas-mounted cycles get this minimal parent.
+function makeParent() {
+    return {
+        style: {},
+        _children: [],
+        appendChild: function (c) { this._children.push(c); c.parentNode = this; },
+        removeChild: function (c) {
+            const i = this._children.indexOf(c);
+            if (i >= 0) this._children.splice(i, 1);
+            c.parentNode = null;
+        }
+    };
+}
+
 function buildLine() {
     return createLineChartGL({ data: [{ x: 0, y: 0 }, { x: 10, y: 5 }, { x: 20, y: 2 }], width: 320, height: 240 });
 }
@@ -74,21 +89,14 @@ export async function run() {
             let canvas;
             if (canvasMount) {
                 canvas = makeEventCanvas(gl, 320, 240);
+                makeParent().appendChild(canvas);
                 chart.mount(canvas);
             } else {
                 // Container mount: the chart creates its own canvas via the
                 // shim's document.createElement -> interactive canvas wired
                 // to the DEFAULT shim gl; rewire createElement per cycle so
                 // the fresh gl is used.
-                const container = {
-                    _children: [],
-                    appendChild: function (c) { this._children.push(c); c.parentNode = this; },
-                    removeChild: function (c) {
-                        const i = this._children.indexOf(c);
-                        if (i >= 0) this._children.splice(i, 1);
-                        c.parentNode = null;
-                    }
-                };
+                const container = makeParent();
                 const saved = global.document.createElement;
                 global.document.createElement = function (tag) {
                     if (tag === 'canvas') return makeEventCanvas(gl, 320, 240);
@@ -179,6 +187,7 @@ export async function run() {
         {
             const glL = makeMockGL({ quiet: true });
             const canvasL = makeEventCanvas(glL, 320, 240);
+            makeParent().appendChild(canvasL);
             const chartL = buildLine();
             chartL.mount(canvasL);
             const before = graphSnapshot();

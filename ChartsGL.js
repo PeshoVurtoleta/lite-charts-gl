@@ -1,4 +1,4 @@
-// @zakkster/lite-charts-gl v0.1.0-alpha.1
+// @zakkster/lite-charts-gl v0.1.0
 // -------------------------------------------------------------------
 // WebGL2 chart companion to @zakkster/lite-charts. GPU-projected data
 // series for the 100k-1M point range where Canvas2D chokes. Zero-GC
@@ -6,7 +6,7 @@
 // scalar uniforms drive per-frame projection in the vertex shader,
 // program cache compiles shaders exactly once per chart-type/kernel.
 //
-// Sibling to @zakkster/lite-charts (v1.4.0): identical config shape,
+// Sibling to @zakkster/lite-charts (v1.16.0): identical config shape,
 // identical `chart.view` signal, identical Scale duck-type. Users
 // swap createLineChart -> createLineChartGL when they need the GPU
 // path. No hard dep between the two packages.
@@ -15,7 +15,10 @@
 // MIT License.
 // -------------------------------------------------------------------
 
-import { signal, computed, effect } from '@zakkster/lite-signal';
+import { signal, computed, effect, dispose } from '@zakkster/lite-signal';
+
+/** Package version; string-equal to package.json (gated by the test suite). */
+export const VERSION = '0.1.0';
 
 // -------------------------------------------------------------------
 // Feature detection
@@ -798,6 +801,12 @@ export function createLineChartGL(config) {
                 try { disposers[i](); } catch (_) { /* swallow */ }
             }
             disposers.length = 0;
+            // Release the handle's signal nodes -- the registry reclaims a
+            // signal only on explicit dispose(), never via GC.
+            dispose(view);
+            dispose(domainVersion);
+            dispose(chart.brush);
+            dispose(chart.hover);
             if (buffer && gl) buffer.destroy(gl);
             buffer = null;
             if (vao && gl) {
@@ -1382,6 +1391,12 @@ export function createScatterChartGL(config) {
                 try { disposers[i](); } catch (_) {}
             }
             disposers.length = 0;
+            // Release the handle's signal nodes -- the registry reclaims a
+            // signal only on explicit dispose(), never via GC.
+            dispose(view);
+            dispose(domainVersion);
+            dispose(chart.brush);
+            dispose(chart.hover);
             if (dataBuffer && gl) dataBuffer.destroy(gl);
             dataBuffer = null;
             if (vao && gl) { gl.deleteVertexArray(vao); vao = null; }
@@ -1652,6 +1667,12 @@ export function createHeatmapChartGL(config) {
                 try { disposers[i](); } catch (_) {}
             }
             disposers.length = 0;
+            // Release the handle's signal nodes -- the registry reclaims a
+            // signal only on explicit dispose(), never via GC.
+            dispose(view);
+            dispose(domainVersion);
+            dispose(chart.brush);
+            dispose(chart.hover);
             if (centersBuffer && gl) gl.deleteBuffer(centersBuffer);
             if (valuesBuffer  && gl) gl.deleteBuffer(valuesBuffer);
             if (paletteTex    && gl) gl.deleteTexture(paletteTex);
