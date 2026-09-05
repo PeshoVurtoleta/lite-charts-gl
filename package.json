@@ -5,8 +5,10 @@
   "type": "module",
   "main": "./ChartsGL.js",
   "module": "./ChartsGL.js",
+  "types": "./ChartsGL.d.ts",
   "exports": {
     ".": {
+      "types": "./ChartsGL.d.ts",
       "node": "./ChartsGL.js",
       "import": "./ChartsGL.js",
       "default": "./ChartsGL.js"
@@ -15,17 +17,24 @@
   "sideEffects": false,
   "files": [
     "ChartsGL.js",
+    "ChartsGL.d.ts",
     "CHANGELOG.md",
     "README.md",
     "LICENSE.txt",
     "llms.txt"
   ],
   "scripts": {
-    "test": "node --test test/",
-    "test:gc": "node --expose-gc --test test/"
+    "test": "node --expose-gc --test --test-reporter=spec test/*.test.js",
+    "torture": "node --expose-gc test/torture.mjs",
+    "verify": "npm test && npm run torture"
   },
   "peerDependencies": {
-    "@zakkster/lite-signal": ">=1.0.0"
+    "@zakkster/lite-signal": ">=1.5.0"
+  },
+  "devDependencies": {
+    "@zakkster/lite-gc-profiler": "^1.16.0",
+    "@zakkster/lite-leak": "^1.10.0",
+    "@zakkster/lite-signal": ">=1.5.0 <2.0.0"
   },
   "keywords": [
     "webgl2",
@@ -41,11 +50,20 @@
   ],
   "author": "Zahary Shinikchiev <shinikchiev@yahoo.com>",
   "license": "MIT",
+  "homepage": "https://github.com/PeshoVurtoleta/lite-charts-gl#readme",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/PeshoVurtoleta/lite-charts-gl.git"
   },
+  "bugs": {
+    "url": "https://github.com/PeshoVurtoleta/lite-charts-gl/issues",
+    "email": "shinikchiev@yahoo.com"
+  },
   "engines": {
     "node": ">=18"
+  },
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/PeshoVurtoleta"
   }
 }
