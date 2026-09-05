@@ -1,0 +1,51 @@
+{
+  "name": "@zakkster/lite-charts-gl",
+  "version": "0.1.0-alpha.1",
+  "description": "WebGL2 chart companion to @zakkster/lite-charts. GPU-projected data series for the 100k-1M point range; sibling model, config-parity with lite-charts.",
+  "type": "module",
+  "main": "./ChartsGL.js",
+  "module": "./ChartsGL.js",
+  "exports": {
+    ".": {
+      "node": "./ChartsGL.js",
+      "import": "./ChartsGL.js",
+      "default": "./ChartsGL.js"
+    }
+  },
+  "sideEffects": false,
+  "files": [
+    "ChartsGL.js",
+    "CHANGELOG.md",
+    "README.md",
+    "LICENSE.txt",
+    "llms.txt"
+  ],
+  "scripts": {
+    "test": "node --test test/",
+    "test:gc": "node --expose-gc --test test/"
+  },
+  "peerDependencies": {
+    "@zakkster/lite-signal": ">=1.0.0"
+  },
+  "keywords": [
+    "webgl2",
+    "chart",
+    "gpu",
+    "scatter",
+    "line",
+    "heatmap",
+    "streaming",
+    "zero-gc",
+    "single-file",
+    "esm"
+  ],
+  "author": "Zahary Shinikchiev <shinikchiev@yahoo.com>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PeshoVurtoleta/lite-charts-gl.git"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

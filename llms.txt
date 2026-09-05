@@ -1,0 +1,143 @@
+# @zakkster/lite-charts-gl (v1.0.0)
+
+WebGL2 chart companion to @zakkster/lite-charts. GPU-projected series for 100k-1M points where Canvas2D falls off a cliff. Single-file ESM, zero-GC render, peer on @zakkster/lite-signal.
+
+## Chart constructors
+
+createLineChartGL(config) -> chart
+createScatterChartGL(config) -> chart
+createHeatmapChartGL(config) -> chart
+
+Common config:
+  data                array | {xs, ys} | Signal | () => any
+  x, y                key | index | (row, i) => number      (line/scatter)
+  width, height       number | Signal
+  color               '#rgb' | '#rrggbb' | 'rgb(...)'
+  background          same, or null (default: transparent)
+
+Scatter extras: pointSize (px), pointShape ('circle'|'square'|'diamond')
+Heatmap: values (Float32Array + rows/cols, OR number[][]),
+         palette (Uint8Array RGBA), colors [start, end], color (single),
+         valueMin, valueMax (auto-computed from data if null)
+
+## Chart handle (universal)
+
+chart.canvas             HTMLCanvasElement
+chart.gl                 WebGL2RenderingContext
+chart.mount(target)      HTMLElement | HTMLCanvasElement -> chart (chainable)
+chart.unmount()          teardown; disposes all effects, GL resources
+chart.redraw()           schedule a draw
+chart.activeDomain       Float32Array(4) [xMin, yMin, xMax, yMax] (read-only view)
+chart.domainVersion      signal(number) monotonic; bumps on domain OR resize
+chart.view               signal({xMin, xMax, yMin, yMax} | null)
+chart.brush              signal({xMin, xMax, yMin, yMax, committed} | null)
+chart.hover              signal({x, y, dataIndex} | null)
+
+Line/scatter also expose:
+  chart.pointCount       live count
+  chart.setColor(color)
+  chart.setCapacity(n)   ring buffer capacity in points
+  chart.appendPoints(xy) streaming append; first call disposes reactive data path
+  chart.clearPoints()    reset ring to empty
+
+Scatter also:
+  chart.setPointSize(px)
+  chart.setPointShape(shape)
+
+Heatmap also:
+  chart.rows, chart.cols, chart.cellCount
+  chart.setValueRange(mn, mx)
+  chart.setPalette(rgba)   Uint8Array; disposes old texture
+
+## Axes overlay
+
+attachAxes(chart, opts?) -> { refresh, detach }
+
+opts:
+  xAxis, yAxis   bool (default true)
+  tickCount      number (default 5)
+  formatX        (v) => string (default formatTickNumber)
+  formatY        (v) => string
+
+Requires chart to be mounted. Uses DOM label pool with display:'none' cycling;
+no per-refresh appendChild/removeChild churn. Re-renders on chart.domainVersion.
+
+## Interactions
+
+attachInteractions(chart, opts?) -> { detach }
+
+opts:
+  pan              bool (default true)
+  zoom             bool (default true)
+  brush            bool (default false)
+  hover            bool (default true)
+  brushModifier    'shift' | 'ctrl' | 'alt' | 'meta' | null (default 'shift')
+  zoomFactor       number (default 0.0015; wheel-deltaY -> log-scale factor)
+  hoverThresholdPx number (default 20)
+  hitTest          (cursorPx, chart, out[3], thresholdPx) => bool
+  throttle         () => (fn) => void   custom event coalescer
+
+Behaviors:
+  - Sets touch-action: none on canvas (restored on detach)
+  - First pointer wins during drag; secondary touches ignored
+  - Pointer coords extracted synchronously; no DOM event held across rAF
+  - Pan/zoom mutate chart.view; brush emits chart.brush; hover emits chart.hover
+  - Escape cancels an active brush
+  - setPointerCapture keeps drags alive when pointer leaves canvas
+
+## Streaming
+
+Line + scatter ring buffer:
+  chart.setCapacity(n)      // e.g. 10000
+  chart.appendPoints(xy)    // interleaved Float32Array or number[]
+  chart.clearPoints()
+
+Line chart draws as TWO LINE_STRIP segments when the ring has wrapped so
+scrolling telemetry doesn't show a diagonal jump.
+
+Decimation utility:
+  decimateLTTB(inXY, inCount, targetCount, outXY) -> count
+
+Zero-alloc LTTB algorithm. Preserves visual peaks. Users decimate before
+appending; charts never decimate implicitly.
+
+## Palette utilities
+
+paletteFromGradient(startRgba, endRgba) -> Uint8Array(256*4)
+createPaletteTexture(gl, rgba) -> WebGLTexture
+
+For perceptually-uniform palettes, compose with @zakkster/lite-color-engine
+or @zakkster/lite-hueforge and pass the Uint8Array as heatmap.palette.
+
+## Primitives (advanced)
+
+HAS_WEBGL2                    boolean (feature detect)
+compileShader(gl, type, src)  -> WebGLShader; throws with info log
+compileProgram(gl, vs, fs)    -> WebGLProgram
+cacheUniformLocations(gl, program, names[]) -> Record<name, location>
+createStreamingBuffer(gl, initialCapacityFloats) ->
+  { glBuffer, cpuData, capacityFloats, usedFloats, dirty,
+    ensureCapacity(n), upload(gl), destroy(gl) }
+computeDomainInto(xy, usedFloats, outFloat64Array4) -> void
+parseColorInto(colorString, outFloat32Array4) -> void
+
+## Composition matrix
+
+Peer                              Role
+@zakkster/lite-signal             Required. Reactivity core.
+@zakkster/lite-charts             Optional. Config-shape parity.
+@zakkster/lite-axis               Optional. Log/time ticks, formatters.
+@zakkster/lite-color-engine       Optional. Perceptually-uniform palettes.
+@zakkster/lite-hueforge           Optional. Palette generation.
+@zakkster/lite-aabb, lite-bvh     Optional. Spatial hit-testing.
+@zakkster/lite-throttle           Optional. Custom coalescer for opts.throttle.
+@zakkster/lite-stream, lite-await Optional. Async streaming sources.
+
+## Testing
+
+npm test          -> node --test test/  (117 tests)
+npm run test:gc   -> node --expose-gc --test test/
+
+Uses a mocked WebGL2 context that records the call sequence. Verifies exact
+GL call arguments (draw modes, uniform values, buffer operations) without
+requiring a browser.

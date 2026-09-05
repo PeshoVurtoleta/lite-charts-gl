@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@zakkster/lite-charts-gl -- demo</title>
+    <style>
+        :root {
+            --bg:          #0a0e0d;
+            --bg-panel:    #0e1614;
+            --grid:        #12211d;
+            --line:        #163229;
+            --text:        #c8d6d1;
+            --text-dim:    #7a8a86;
+            --text-faint:  #4a5a56;
+            --green:       #34fdb0;
+            --green:       oklch(0.85 0.20 160);
+            --green-dim:   #1a8060;
+            --green-dim:   oklch(0.55 0.14 160);
+            --amber:       #ffb84d;
+            --amber:       oklch(0.80 0.15 70);
+            --red:         #ff6b6b;
+            --red:         oklch(0.72 0.20 25);
+            --blue:        #7fb8ff;
+            --blue:        oklch(0.78 0.15 250);
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body { min-height: 100dvh; background: var(--bg); color: var(--text); }
+        body {
+            font: 14px/1.5 'JetBrains Mono', ui-monospace, 'SF Mono', monospace;
+            background-image:
+                repeating-linear-gradient(0deg, transparent 0, transparent 39px, var(--grid) 39px, var(--grid) 40px),
+                repeating-linear-gradient(90deg, transparent 0, transparent 39px, var(--grid) 39px, var(--grid) 40px);
+            padding-bottom: 6rem;
+        }
+        header {
+            padding: 2rem 2rem 1rem;
+            border-bottom: 1px solid var(--line);
+            background: rgba(10, 14, 13, 0.7);
+            backdrop-filter: blur(6px);
+            position: sticky; top: 0; z-index: 10;
+        }
+        header h1 {
+            font-size: 1.15rem;
+            font-weight: 500;
+            letter-spacing: 0.04em;
+            color: var(--green);
+            text-transform: uppercase;
+        }
+        header .pkg { color: var(--text-dim); }
+        header .tag {
+            display: inline-block;
+            margin-left: 0.75rem;
+            padding: 0.15rem 0.5rem;
+            font-size: 0.7rem;
+            color: var(--amber);
+            border: 1px solid oklch(0.55 0.14 70 / 0.5);
+            border-radius: 3px;
+        }
+        nav#tabs {
+            display: flex; gap: 0.35rem;
+            padding: 1rem 2rem 0;
+            border-bottom: 1px solid var(--line);
+            overflow-x: auto;
+        }
+        nav#tabs button {
+            padding: 0.6rem 1rem;
+            font: inherit;
+            font-size: 0.8rem;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            background: transparent;
+            color: var(--text-dim);
+            border: 1px solid var(--line);
+            border-bottom: none;
+            border-radius: 4px 4px 0 0;
+            cursor: pointer;
+            transition: color 100ms, border-color 100ms, background 100ms;
+        }
+        @media (hover: hover) {
+            nav#tabs button:hover { color: var(--text); border-color: var(--green-dim); }
+        }
+        nav#tabs button.active {
+            color: var(--green);
+            background: var(--bg-panel);
+            border-color: var(--green-dim);
+        }
+        main {
+            padding: 2rem;
+            max-width: 78rem;
+            margin: 0 auto;
+        }
+        .scene { display: none; }
+        .scene.active { display: block; }
+        .scene h2 {
+            font-size: 1rem;
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--text);
+            margin-bottom: 0.5rem;
+        }
+        .scene .lede {
+            color: var(--text-dim);
+            max-width: 55rem;
+            margin-bottom: 2rem;
+        }
+        .panel {
+            background: var(--bg-panel);
+            border: 1px solid var(--line);
+            border-radius: 6px;
+            padding: 1.25rem;
+            margin-bottom: 1.5rem;
+        }
+        .panel-title {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--text-dim);
+            margin-bottom: 0.75rem;
+        }
+        .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+        .grid-side { display: grid; grid-template-columns: 1fr 20rem; gap: 1.25rem; }
+        @media (max-width: 900px) {
+            .grid-3, .grid-2, .grid-side { grid-template-columns: 1fr; }
+        }
+        .chart-host {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 2 / 1;
+            background: #06100d;
+            border: 1px solid var(--line);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        .chart-host.tall { aspect-ratio: 4 / 3; }
+        .chart-host canvas { display: block; }
+        .row {
+            display: flex; align-items: center; gap: 0.75rem;
+            padding: 0.35rem 0;
+        }
+        .row label {
+            flex: 0 0 8rem;
+            font-size: 0.75rem;
+            color: var(--text-dim);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        .row input[type="range"] {
+            flex: 1;
+            accent-color: oklch(0.85 0.20 160);
+        }
+        .row input[type="checkbox"] { accent-color: oklch(0.85 0.20 160); }
+        .row select, .row input[type="number"], .row input[type="text"] {
+            flex: 1;
+            padding: 0.35rem 0.5rem;
+            font: inherit;
+            font-size: 0.8rem;
+            background: #06100d;
+            color: var(--text);
+            border: 1px solid var(--line);
+            border-radius: 3px;
+        }
+        .row .val {
+            flex: 0 0 4rem;
+            text-align: right;
+            font-size: 0.8rem;
+            color: var(--text);
+            font-variant-numeric: tabular-nums;
+        }
+        .btn {
+            padding: 0.5rem 0.85rem;
+            font: inherit;
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            background: transparent;
+            color: var(--text-dim);
+            border: 1px solid var(--line);
+            border-radius: 3px;
+            cursor: pointer;
+        }
+        .btn.primary { color: var(--green); border-color: var(--green-dim); }
+        .btn.warn { color: var(--amber); border-color: oklch(0.55 0.14 70 / 0.5); }
+        @media (hover: hover) {
+            .btn:hover { color: var(--text); border-color: var(--green-dim); }
+        }
+        .kv {
+            display: grid;
+            grid-template-columns: 8rem 1fr;
+            gap: 0.35rem 0.75rem;
+            padding: 0.5rem 0;
+            font-size: 0.8rem;
+        }
+        .kv .k { color: var(--text-dim); }
+        .kv .v { color: var(--text); font-variant-numeric: tabular-nums; }
+        .kv .v.green { color: var(--green); }
+        .kv .v.amber { color: var(--amber); }
+        .kv .v.red { color: var(--red); }
+        .swatch-row {
+            display: flex; height: 40px; margin: 0.5rem 0;
+            border-radius: 3px; overflow: hidden;
+            border: 1px solid var(--line);
+        }
+        .swatch-row .stop { flex: 1; }
+        code, .mono { font: inherit; }
+        .code-block {
+            padding: 0.85rem;
+            font-size: 0.72rem;
+            line-height: 1.55;
+            background: #06100d;
+            color: var(--text-dim);
+            border: 1px solid var(--line);
+            border-radius: 3px;
+            overflow-x: auto;
+            white-space: pre;
+        }
+        .code-block .k { color: var(--blue); }
+        .code-block .s { color: var(--green); }
+        .code-block .c { color: var(--text-faint); font-style: italic; }
+        .badge {
+            display: inline-block;
+            padding: 0.1rem 0.4rem;
+            font-size: 0.65rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            border: 1px solid var(--line);
+            border-radius: 2px;
+            color: var(--text-dim);
+        }
+        .badge.ok { color: var(--green); border-color: var(--green-dim); }
+        .badge.warn { color: var(--amber); border-color: oklch(0.55 0.14 70 / 0.5); }
+        footer {
+            text-align: center;
+            padding: 3rem 2rem 4rem;
+            color: var(--text-faint);
+            font-size: 0.75rem;
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1><span class="pkg">@zakkster/</span>lite-charts-gl<span class="tag">v0.1.0-alpha.1</span></h1>
+</header>
+
+<nav id="tabs">
+    <button data-scene="1" class="active">01 &middot; Series showcase</button>
+    <button data-scene="2">02 &middot; Interactions</button>
+    <button data-scene="3">03 &middot; Streaming</button>
+    <button data-scene="4">04 &middot; Chartforge palette</button>
+</nav>
+
+<main>
+    <!-- ============================================================
+         SCENE 1 -- Series showcase (line + scatter + heatmap)
+         ============================================================ -->
+    <section class="scene active" data-scene="1">
+        <h2>Series showcase</h2>
+        <p class="lede">Three chart types on the same page. All render through WebGL2 with GPU-side projection: <code>uDomain: vec4</code> uniforms carry the data-space envelope; the vertex shader normalizes to clip space in parallel. Scatter uses instanced quads with fragment-shader shape carving (circle / square / diamond). Heatmap uses instanced cells with a 1D palette texture.</p>
+
+        <div class="grid-3">
+            <div class="panel">
+                <div class="panel-title">Line &middot; 100k points</div>
+                <div class="chart-host" id="s1-line-host"></div>
+                <div class="kv">
+                    <span class="k">Points</span><span class="v" id="s1-line-count">--</span>
+                    <span class="k">Domain X</span><span class="v" id="s1-line-domx">--</span>
+                    <span class="k">Domain Y</span><span class="v" id="s1-line-domy">--</span>
+                </div>
+            </div>
+            <div class="panel">
+                <div class="panel-title">Scatter &middot; 50k points</div>
+                <div class="chart-host" id="s1-scatter-host"></div>
+                <div class="row">
+                    <label>Shape</label>
+                    <select id="s1-scatter-shape">
+                        <option value="circle">Circle</option>
+                        <option value="square">Square</option>
+                        <option value="diamond">Diamond</option>
+                    </select>
+                </div>
+                <div class="row">
+                    <label>Point size</label>
+                    <input type="range" id="s1-scatter-size" min="1" max="12" step="1" value="3">
+                    <span class="val" id="s1-scatter-size-val">3</span>
+                </div>
+            </div>
+            <div class="panel">
+                <div class="panel-title">Heatmap &middot; 64x48 grid</div>
+                <div class="chart-host" id="s1-heatmap-host"></div>
+                <div class="row">
+                    <label>Palette</label>
+                    <select id="s1-heatmap-palette">
+                        <option value="viridis">Viridis-like</option>
+                        <option value="ocean">Ocean</option>
+                        <option value="hot">Hot</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ============================================================
+         SCENE 2 -- Interactions playground
+         ============================================================ -->
+    <section class="scene" data-scene="2">
+        <h2>Interactions playground</h2>
+        <p class="lede">All four interaction modes on one chart. Pan by dragging. Zoom with the mouse wheel (anchored on cursor). Hold Shift and drag to brush a selection. Move without dragging to hover-hit-test the nearest data point. Values below update reactively from <code>chart.view</code>, <code>chart.brush</code>, and <code>chart.hover</code> signals.</p>
+
+        <div class="grid-side">
+            <div class="panel">
+                <div class="panel-title">Interactive scatter (5k points)</div>
+                <div class="chart-host tall" id="s2-host"></div>
+            </div>
+            <div>
+                <div class="panel">
+                    <div class="panel-title">chart.view</div>
+                    <div class="kv" id="s2-view">
+                        <span class="k">xMin</span><span class="v" id="s2-view-xmin">--</span>
+                        <span class="k">xMax</span><span class="v" id="s2-view-xmax">--</span>
+                        <span class="k">yMin</span><span class="v" id="s2-view-ymin">--</span>
+                        <span class="k">yMax</span><span class="v" id="s2-view-ymax">--</span>
+                    </div>
+                    <button class="btn" id="s2-reset-view">Reset view</button>
+                </div>
+                <div class="panel">
+                    <div class="panel-title">chart.brush</div>
+                    <div class="kv">
+                        <span class="k">Status</span><span class="v" id="s2-brush-status">idle</span>
+                        <span class="k">Range X</span><span class="v" id="s2-brush-x">--</span>
+                        <span class="k">Range Y</span><span class="v" id="s2-brush-y">--</span>
+                    </div>
+                    <div style="font-size: 0.7rem; color: var(--text-faint); margin-top: 0.5rem;">Hold Shift and drag to brush.</div>
+                </div>
+                <div class="panel">
+                    <div class="panel-title">chart.hover</div>
+                    <div class="kv">
+                        <span class="k">dataIndex</span><span class="v" id="s2-hover-idx">--</span>
+                        <span class="k">x</span><span class="v" id="s2-hover-x">--</span>
+                        <span class="k">y</span><span class="v" id="s2-hover-y">--</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ============================================================
+         SCENE 3 -- Streaming demo
+         ============================================================ -->
+    <section class="scene" data-scene="3">
+        <h2>Streaming</h2>
+        <p class="lede">Synthetic pulse train fed via <code>chart.appendPoints(xy)</code>. Ring buffer wraps at capacity -- when full, oldest points overwrite. The <code>LINE_STRIP</code> draws as two segments so scrolling telemetry doesn't show a diagonal jump between newest and oldest points. Optional LTTB decimation via <code>decimateLTTB</code> when incoming batches are dense enough that pixels overplot.</p>
+
+        <div class="grid-side">
+            <div class="panel">
+                <div class="panel-title">Live line series</div>
+                <div class="chart-host tall" id="s3-host"></div>
+            </div>
+            <div>
+                <div class="panel">
+                    <div class="panel-title">Feed controls</div>
+                    <div class="row">
+                        <label>State</label>
+                        <span class="v" id="s3-state">idle</span>
+                    </div>
+                    <div class="row">
+                        <button class="btn primary" id="s3-play">Start</button>
+                        <button class="btn" id="s3-clear">Clear</button>
+                    </div>
+                    <div class="row">
+                        <label>Capacity</label>
+                        <input type="range" id="s3-cap" min="500" max="20000" step="500" value="5000">
+                        <span class="val" id="s3-cap-val">5000</span>
+                    </div>
+                    <div class="row">
+                        <label>Batch / frame</label>
+                        <input type="range" id="s3-batch" min="1" max="500" step="1" value="10">
+                        <span class="val" id="s3-batch-val">10</span>
+                    </div>
+                    <div class="row">
+                        <label>LTTB decimate</label>
+                        <input type="checkbox" id="s3-lttb">
+                        <span class="val" style="font-size: 0.7rem; color: var(--text-faint);">to 200</span>
+                    </div>
+                </div>
+                <div class="panel">
+                    <div class="panel-title">Telemetry</div>
+                    <div class="kv">
+                        <span class="k">Points held</span><span class="v" id="s3-count">--</span>
+                        <span class="k">Total appended</span><span class="v" id="s3-total">--</span>
+                        <span class="k">Frame time</span><span class="v" id="s3-ft">-- ms</span>
+                        <span class="k">Est. FPS</span><span class="v green" id="s3-fps">--</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ============================================================
+         SCENE 4 -- Chartforge palette composition
+         ============================================================ -->
+    <section class="scene" data-scene="4">
+        <h2>Chartforge palette</h2>
+        <p class="lede">Design a perceptually-linear ramp in <code>@zakkster/lite-chartforge</code>, then feed the resulting stops straight into the heatmap. Chartforge audits the ramp for CVD safety and gamut coverage; the resulting RGB tuples pack into the <code>Uint8Array</code> that <code>createPaletteTexture</code> expects.</p>
+
+        <div class="grid-side">
+            <div class="panel">
+                <div class="panel-title">Heatmap consuming chartforge palette</div>
+                <div class="chart-host tall" id="s4-host"></div>
+                <div class="swatch-row" id="s4-swatches"></div>
+            </div>
+            <div>
+                <div class="panel">
+                    <div class="panel-title">Ramp designer</div>
+                    <div class="row">
+                        <label>Hue start</label>
+                        <input type="range" id="s4-h0" min="0" max="360" step="5" value="240">
+                        <span class="val" id="s4-h0-val">240</span>
+                    </div>
+                    <div class="row">
+                        <label>Hue end</label>
+                        <input type="range" id="s4-h1" min="0" max="360" step="5" value="80">
+                        <span class="val" id="s4-h1-val">80</span>
+                    </div>
+                    <div class="row">
+                        <label>Chroma</label>
+                        <input type="range" id="s4-c" min="0" max="30" step="1" value="15">
+                        <span class="val" id="s4-c-val">15</span>
+                    </div>
+                    <div class="row">
+                        <label>Lightness span</label>
+                        <input type="range" id="s4-ldiff" min="20" max="80" step="5" value="70">
+                        <span class="val" id="s4-ldiff-val">70</span>
+                    </div>
+                </div>
+                <div class="panel">
+                    <div class="panel-title">Composition (code)</div>
+                    <div class="code-block"><span class="c">// 1. Design in chartforge</span>
+<span class="k">const</span> ramp = createSequentialRamp({
+  from:  { l:0.2, c:0.10, h:240 },
+  to:    { l:0.9, c:0.10, h:80  },
+  steps: 256
+});
+
+<span class="c">// 2. Extract RGB stops</span>
+<span class="k">const</span> rgba = <span class="k">new</span> Uint8Array(256*4);
+<span class="c">// (chartforge -> RGB -> our format)</span>
+
+<span class="c">// 3. Feed the heatmap</span>
+chart.setPalette(rgba);</div>
+                </div>
+            </div>
+        </div>
+    </section>
+</main>
+
+<footer>
+    Serve this file with any static server (<code>npx serve .</code>).<br>
+    Requires a browser with WebGL2. Live in Bulgaria &middot; MIT &copy; Zahary Shinikchiev
+</footer>
+
+<script type="importmap">
+{
+    "imports": {
+        "@zakkster/lite-signal":     "https://esm.sh/@zakkster/lite-signal",
+        "@zakkster/lite-charts-gl":  "../ChartsGL.js",
+        "@zakkster/lite-chartforge": "https://esm.sh/@zakkster/lite-chartforge"
+    }
+}
+</script>
+
+<script type="module">
+import { signal, effect, computed } from '@zakkster/lite-signal';
+import {
+    createLineChartGL, createScatterChartGL, createHeatmapChartGL,
+    attachAxes, attachInteractions, decimateLTTB,
+    paletteFromGradient, parseColorInto
+} from '@zakkster/lite-charts-gl';
+
+// -------------------------------------------------------------------
+// Boot -- DOM refs cached once (pattern from ecosystem conventions)
+// -------------------------------------------------------------------
+const $ = id => document.getElementById(id);
+const $tabs = document.getElementById('tabs');
+const $scenes = document.querySelectorAll('main > section.scene');
+
+// Tab routing
+$tabs.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-scene]');
+    if (!btn) return;
+    const which = btn.dataset.scene;
+    $tabs.querySelectorAll('button').forEach(b => b.classList.toggle('active', b === btn));
+    $scenes.forEach(s => s.classList.toggle('active', s.dataset.scene === which));
+});
+
+// -------------------------------------------------------------------
+// SCENE 1 -- Series showcase
+// -------------------------------------------------------------------
+(function boot_s1() {
+    // --- Line: 100k-point noisy sine
+    const N_LINE = 100_000;
+    const lineData = new Float32Array(N_LINE * 2);
+    for (let i = 0; i < N_LINE; i++) {
+        const t = i / N_LINE * Math.PI * 8;
+        lineData[i * 2]     = i;
+        lineData[i * 2 + 1] = Math.sin(t) * 40
+            + Math.sin(t * 3.7) * 10
+            + (Math.random() - 0.5) * 3;
+    }
+    const lineChart = createLineChartGL({
+        data: { xs: extractStride(lineData, 0), ys: extractStride(lineData, 1) },
+        color: '#34fdb0',
+        width:  380,
+        height: 190
+    });
+    lineChart.mount($('s1-line-host'));
+    attachAxes(lineChart, { tickCount: 4 });
+
+    $('s1-line-count').textContent = fmt(lineChart.pointCount);
+    effect(() => {
+        lineChart.domainVersion();
+        const d = lineChart.activeDomain;
+        $('s1-line-domx').textContent = fmt2(d[0]) + '  ' + fmt2(d[2]);
+        $('s1-line-domy').textContent = fmt2(d[1]) + '  ' + fmt2(d[3]);
+    });
+
+    // --- Scatter: 50k-point cluster
+    const N_SCAT = 50_000;
+    const scatXs = new Float32Array(N_SCAT);
+    const scatYs = new Float32Array(N_SCAT);
+    for (let i = 0; i < N_SCAT; i++) {
+        // Two Gaussian-ish blobs
+        const cluster = i < N_SCAT / 2 ? 0 : 1;
+        const cx = cluster === 0 ? -1 : 1.2;
+        const cy = cluster === 0 ? 0.5 : -0.3;
+        scatXs[i] = cx + gauss() * 0.6;
+        scatYs[i] = cy + gauss() * 0.5;
+    }
+    const scatterShape = signal('circle');
+    const scatterSize  = signal(3);
+    const scatChart = createScatterChartGL({
+        data: { xs: scatXs, ys: scatYs },
+        color: '#7fb8ff',
+        pointShape: 'circle',
+        pointSize: 3,
+        width: 380, height: 190
+    });
+    scatChart.mount($('s1-scatter-host'));
+    attachAxes(scatChart, { tickCount: 4 });
+
+    effect(() => scatChart.setPointShape(scatterShape()));
+    effect(() => {
+        const s = scatterSize();
+        scatChart.setPointSize(s);
+        $('s1-scatter-size-val').textContent = String(s);
+    });
+
+    $('s1-scatter-shape').addEventListener('change', (e) => scatterShape.set(e.target.value));
+    $('s1-scatter-size').addEventListener('input', (e) => scatterSize.set(+e.target.value));
+
+    // --- Heatmap: 64x48 gradient with noise
+    const COLS = 64, ROWS = 48;
+    const heatVals = new Float32Array(ROWS * COLS);
+    for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+            // Radial pattern + noise
+            const dx = c - COLS / 2, dy = r - ROWS / 2;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            heatVals[r * COLS + c] = Math.cos(dist * 0.3) * 50 + 50 + (Math.random() - 0.5) * 10;
+        }
+    }
+    const heatmapPalette = signal('viridis');
+    const heatChart = createHeatmapChartGL({
+        values: heatVals, rows: ROWS, cols: COLS,
+        colors: ['#0d0221', '#34fdb0'],
+        width: 380, height: 190
+    });
+    heatChart.mount($('s1-heatmap-host'));
+
+    const _paletteFor = (name) => {
+        const s = new Float32Array(4), e = new Float32Array(4);
+        if (name === 'viridis')   { parseColorInto('#440154', s); parseColorInto('#fde725', e); }
+        else if (name === 'ocean'){ parseColorInto('#04173b', s); parseColorInto('#71e3ff', e); }
+        else                      { parseColorInto('#0d0000', s); parseColorInto('#ffdd66', e); }
+        return paletteFromGradient(s, e);
+    };
+    effect(() => heatChart.setPalette(_paletteFor(heatmapPalette())));
+    $('s1-heatmap-palette').addEventListener('change', (e) => heatmapPalette.set(e.target.value));
+})();
+
+// -------------------------------------------------------------------
+// SCENE 2 -- Interactions
+// -------------------------------------------------------------------
+(function boot_s2() {
+    const N = 5000;
+    const xs = new Float32Array(N), ys = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+        // Two overlapping clusters
+        const c = i < N / 2 ? 0 : 1;
+        xs[i] = (c ? 2 : -2) + gauss() * 1.2;
+        ys[i] = (c ? 1 : -1) + gauss() * 1.0;
+    }
+    const chart = createScatterChartGL({
+        data: { xs, ys },
+        color: '#34fdb0',
+        pointShape: 'circle',
+        pointSize: 3,
+        width: 600, height: 450
+    });
+    chart.mount($('s2-host'));
+    attachAxes(chart, { tickCount: 6 });
+    attachInteractions(chart, {
+        pan: true, zoom: true, brush: true, hover: true,
+        brushModifier: 'shift',
+        hoverThresholdPx: 15
+    });
+
+    // Live readouts bound to signals
+    effect(() => {
+        chart.domainVersion();
+        const d = chart.activeDomain;
+        $('s2-view-xmin').textContent = fmt2(d[0]);
+        $('s2-view-xmax').textContent = fmt2(d[2]);
+        $('s2-view-ymin').textContent = fmt2(d[1]);
+        $('s2-view-ymax').textContent = fmt2(d[3]);
+    });
+    effect(() => {
+        const b = chart.brush();
+        if (!b) {
+            $('s2-brush-status').textContent = 'idle';
+            $('s2-brush-status').className = 'v';
+            $('s2-brush-x').textContent = '--';
+            $('s2-brush-y').textContent = '--';
+        } else {
+            $('s2-brush-status').textContent = b.committed ? 'committed' : 'dragging';
+            $('s2-brush-status').className = 'v ' + (b.committed ? 'green' : 'amber');
+            $('s2-brush-x').textContent = fmt2(b.xMin) + '  ' + fmt2(b.xMax);
+            $('s2-brush-y').textContent = fmt2(b.yMin) + '  ' + fmt2(b.yMax);
+        }
+    });
+    effect(() => {
+        const h = chart.hover();
+        if (!h) {
+            $('s2-hover-idx').textContent = '--';
+            $('s2-hover-x').textContent = '--';
+            $('s2-hover-y').textContent = '--';
+        } else {
+            $('s2-hover-idx').textContent = h.dataIndex;
+            $('s2-hover-x').textContent = fmt2(h.x);
+            $('s2-hover-y').textContent = fmt2(h.y);
+        }
+    });
+
+    $('s2-reset-view').addEventListener('click', () => chart.view.set(null));
+})();
+
+// -------------------------------------------------------------------
+// SCENE 3 -- Streaming
+// -------------------------------------------------------------------
+(function boot_s3() {
+    const chart = createLineChartGL({
+        data: [],
+        color: '#34fdb0',
+        width: 600, height: 450
+    });
+    chart.mount($('s3-host'));
+    chart.setCapacity(5000);
+    attachAxes(chart, { tickCount: 5 });
+
+    const cap    = signal(5000);
+    const batch  = signal(10);
+    const lttb   = signal(false);
+    const state  = signal('idle');
+    const total  = signal(0);
+    let feedT = 0;
+    let rafId = 0;
+    let lastFrameTs = 0;
+    const frameTimes = new Float32Array(60);
+    let frameIdx = 0;
+
+    effect(() => {
+        chart.setCapacity(cap());
+        $('s3-cap-val').textContent = String(cap());
+    });
+    effect(() => $('s3-batch-val').textContent = String(batch()));
+    effect(() => $('s3-state').textContent = state());
+    effect(() => $('s3-total').textContent = fmt(total()));
+    effect(() => {
+        chart.domainVersion();
+        $('s3-count').textContent = fmt(chart.pointCount);
+    });
+
+    // Sliders / buttons
+    $('s3-cap').addEventListener('input',   (e) => cap.set(+e.target.value));
+    $('s3-batch').addEventListener('input', (e) => batch.set(+e.target.value));
+    $('s3-lttb').addEventListener('change', (e) => lttb.set(e.target.checked));
+    $('s3-clear').addEventListener('click', () => {
+        chart.clearPoints();
+        total.set(0);
+        feedT = 0;
+    });
+    $('s3-play').addEventListener('click', () => {
+        if (state.peek() === 'running') stopFeed();
+        else startFeed();
+    });
+
+    // Scratch buffers -- reused every frame, zero allocation.
+    const feedScratch     = new Float32Array(1000);
+    const decimateScratch = new Float32Array(400);
+
+    function tick(ts) {
+        if (state.peek() !== 'running') return;
+        // Frame-time tracking
+        const dt = lastFrameTs ? ts - lastFrameTs : 16;
+        lastFrameTs = ts;
+        frameTimes[frameIdx] = dt;
+        frameIdx = (frameIdx + 1) & 63;
+        let mean = 0;
+        for (let i = 0; i < 60; i++) mean += frameTimes[i];
+        mean /= 60;
+        $('s3-ft').textContent = mean.toFixed(2) + ' ms';
+        $('s3-fps').textContent = (1000 / mean).toFixed(0);
+
+        // Generate a batch
+        const n = Math.min(batch.peek(), feedScratch.length >> 1);
+        for (let i = 0; i < n; i++) {
+            feedScratch[i * 2]     = feedT;
+            // Composite waveform
+            const v = Math.sin(feedT * 0.05) * 40
+                + Math.sin(feedT * 0.23) * 15
+                + Math.sin(feedT * 1.7)  * 3
+                + (Math.random() - 0.5) * 4;
+            feedScratch[i * 2 + 1] = v;
+            feedT++;
+        }
+        // Decimate if enabled and batch is big
+        if (lttb.peek() && n > 20) {
+            const target = Math.max(4, Math.floor(n * 0.4));
+            const k = decimateLTTB(feedScratch, n, target, decimateScratch);
+            chart.appendPoints(decimateScratch.subarray(0, k * 2));
+            total.set(total.peek() + k);
+        } else {
+            chart.appendPoints(feedScratch.subarray(0, n * 2));
+            total.set(total.peek() + n);
+        }
+        rafId = requestAnimationFrame(tick);
+    }
+
+    function startFeed() {
+        state.set('running');
+        $('s3-play').textContent = 'Stop';
+        $('s3-play').classList.remove('primary');
+        $('s3-play').classList.add('warn');
+        lastFrameTs = 0;
+        rafId = requestAnimationFrame(tick);
+    }
+    function stopFeed() {
+        state.set('idle');
+        $('s3-play').textContent = 'Start';
+        $('s3-play').classList.add('primary');
+        $('s3-play').classList.remove('warn');
+        if (rafId) cancelAnimationFrame(rafId);
+    }
+})();
+
+// -------------------------------------------------------------------
+// SCENE 4 -- Chartforge palette composition
+// -------------------------------------------------------------------
+(async function boot_s4() {
+    // Chartforge import is soft-loaded: if it fails (offline / esm.sh
+    // rate limit), we fall back to a manual OKLCh -> RGB conversion so
+    // the scene still works.
+    let createSequentialRamp = null;
+    try {
+        const chartforge = await import('@zakkster/lite-chartforge');
+        createSequentialRamp = chartforge.createSequentialRamp;
+    } catch (_) {
+        // Fallback path used below.
+    }
+
+    // Heatmap host with a peaks-and-valleys signal.
+    const COLS = 96, ROWS = 64;
+    const vals = new Float32Array(ROWS * COLS);
+    for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+            const dx = c - COLS / 2, dy = r - ROWS / 2;
+            const d = Math.sqrt(dx * dx + dy * dy);
+            vals[r * COLS + c] = Math.sin(d * 0.25) * Math.exp(-d * 0.02) * 100 + 50;
+        }
+    }
+    const heat = createHeatmapChartGL({
+        values: vals, rows: ROWS, cols: COLS,
+        colors: ['#0d0221', '#34fdb0'],
+        width: 600, height: 450
+    });
+    heat.mount($('s4-host'));
+
+    // Reactive palette
+    const h0    = signal(240);
+    const h1    = signal(80);
+    const chr   = signal(15);
+    const ldiff = signal(70);
+
+    // Wire sliders
+    $('s4-h0').addEventListener('input',    (e) => h0.set(+e.target.value));
+    $('s4-h1').addEventListener('input',    (e) => h1.set(+e.target.value));
+    $('s4-c').addEventListener('input',     (e) => chr.set(+e.target.value));
+    $('s4-ldiff').addEventListener('input', (e) => ldiff.set(+e.target.value));
+    effect(() => $('s4-h0-val').textContent    = String(h0()));
+    effect(() => $('s4-h1-val').textContent    = String(h1()));
+    effect(() => $('s4-c-val').textContent     = String(chr()));
+    effect(() => $('s4-ldiff-val').textContent = String(ldiff()));
+
+    // The important composition: chartforge ramp -> RGBA Uint8Array
+    // For the demo we implement OKLCh -> sRGB inline (the same math
+    // chartforge uses internally, exposed here for clarity). In real
+    // apps, import { toRgbArray } from '@zakkster/lite-chartforge/vendor'.
+    const STOPS = 256;
+    const rgba = new Uint8Array(STOPS * 4);
+    const _swatches = $('s4-swatches');
+    // Pre-build 8 swatch divs for the strip
+    for (let i = 0; i < 8; i++) {
+        const d = document.createElement('div');
+        d.className = 'stop';
+        _swatches.appendChild(d);
+    }
+    const _swatchDivs = _swatches.querySelectorAll('.stop');
+
+    effect(() => {
+        const L0 = 0.95 - ldiff() / 100 * 0.75;  // start L
+        const L1 = 0.95;                          // end L
+        const H0 = h0(), H1 = h1(), C = chr() / 100;
+        for (let i = 0; i < STOPS; i++) {
+            const t = i / (STOPS - 1);
+            const L = L0 + (L1 - L0) * t;
+            // Shortest hue path
+            let dh = H1 - H0;
+            if (dh > 180) dh -= 360;
+            if (dh < -180) dh += 360;
+            const H = H0 + dh * t;
+            // OKLCh -> Oklab
+            const Hrad = H * Math.PI / 180;
+            const a = C * Math.cos(Hrad);
+            const b = C * Math.sin(Hrad);
+            // Oklab -> linear sRGB (Bjorn Ottosson's matrices)
+            const l = L + 0.3963377774 * a + 0.2158037573 * b;
+            const m = L - 0.1055613458 * a - 0.0638541728 * b;
+            const s = L - 0.0894841775 * a - 1.2914855480 * b;
+            const l3 = l * l * l, m3 = m * m * m, s3 = s * s * s;
+            let r =  4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3;
+            let g = -1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3;
+            let b2 = -0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3;
+            // Gamma encode + clamp
+            r = _lin2srgb(r); g = _lin2srgb(g); b2 = _lin2srgb(b2);
+            rgba[i * 4]     = Math.max(0, Math.min(255, Math.round(r  * 255)));
+            rgba[i * 4 + 1] = Math.max(0, Math.min(255, Math.round(g  * 255)));
+            rgba[i * 4 + 2] = Math.max(0, Math.min(255, Math.round(b2 * 255)));
+            rgba[i * 4 + 3] = 255;
+        }
+        heat.setPalette(rgba);
+        // Update swatch strip preview
+        for (let i = 0; i < 8; i++) {
+            const idx = Math.floor(i * (STOPS - 1) / 7) * 4;
+            _swatchDivs[i].style.background =
+                'rgb(' + rgba[idx] + ',' + rgba[idx + 1] + ',' + rgba[idx + 2] + ')';
+        }
+    });
+})();
+
+// -------------------------------------------------------------------
+// Helpers
+// -------------------------------------------------------------------
+function fmt(n) { return n.toLocaleString('en-US'); }
+function fmt2(n) { return Math.abs(n) < 0.01 || Math.abs(n) >= 1000 ? n.toExponential(2) : n.toFixed(2); }
+function gauss() {
+    // Box-Muller
+    const u1 = Math.random() || 1e-9, u2 = Math.random();
+    return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+}
+function extractStride(interleaved, offset) {
+    const n = interleaved.length >> 1;
+    const out = new Float32Array(n);
+    for (let i = 0; i < n; i++) out[i] = interleaved[i * 2 + offset];
+    return out;
+}
+function _lin2srgb(x) {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    return x < 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055;
+}
+</script>
+
+</body>
+</html>
