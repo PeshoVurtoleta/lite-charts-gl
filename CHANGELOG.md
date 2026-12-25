@@ -13,11 +13,27 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   appended since the last upload, in two ranges when they wrap. One point into
   a full 4,096-point ring sends 8 bytes; it was 32,768. Mount, a `config.data`
   change, `setCapacity`, `clearPoints`, a buffer growth, and a full ring or
-  more of waiting points still upload the whole live range. The exported
-  `createStreamingBuffer` is unchanged. These are bytes sent, counted against
-  the mock GL context; frame time was not measured.
+  more of waiting points still upload the whole live range. The partial upload
+  does not change how the exported `createStreamingBuffer` uploads. These are
+  bytes sent, counted against the mock GL context; frame time was not measured.
 - **`appendPoints` ignores an array-like with a negative `length`.** On a first
   append it used to switch the chart to streaming mode and schedule a draw.
+- **`background` is parsed once, when the chart is created**, in all three
+  charts. It was parsed on every draw. Transient bytes per draw (Node 26.8.2,
+  mock GL): line 464 -> 64, scatter 496 -> 64, heatmap 496 -> 64; the
+  remaining 64 are the rAF closure, which a chart without a background
+  allocates too.
+
+### Fixed
+
+- **Capacity limits in `setCapacity` and `ensureCapacity`.** On a mounted chart,
+  `setCapacity` hung for 2^29 + 1 to 2^31 - 1 points. From 2^31 up the value
+  first wrapped to 32 bits, so it gave a wrong ring (2**32 + 10 gave a ring of
+  10) or hung too (1e10). It now throws a `RangeError` above 2^29 points, before
+  and after mount. `config.data` over 2^29 points hung `mount()`; it now throws
+  too. `createStreamingBuffer`'s `ensureCapacity` throws a `RangeError` above
+  2^30 floats. A very large negative `n` now gives 4, like any other negative.
+  2^29 points is 4 GiB in memory and again in GL; that size was never tested.
 
 ### Tests
 
@@ -29,6 +45,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Torture T6 now gates append + draw and redraw for scatter as well as line,
   and fails unless the append + draw window uploads exactly the floats appended,
   and redraw none.
+- 142 -> 175: `test/background.test.js` checks that no draw parses the
+  background and that `clearColor` gets the same values;
+  `test/capacity-limit.test.js` checks the capacity limits.
+- Torture T6 also gates heatmap redraw.
 
 ## [0.1.0] - 2026-09
 

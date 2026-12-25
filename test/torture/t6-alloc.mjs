@@ -12,6 +12,10 @@
 // of the zero-GC claim (the persistent Float64Array scratch). Removing
 // the transients is a ROADMAP v0.2 item.
 //
+// T6 measures RETAINED bytes. It can not see short-lived garbage, such as a
+// background colour parsed again on every draw: a draw lane that does that
+// still passes. test/background.test.js is the gate for it.
+//
 // BREAK control: CHARTS_GL_TORTURE_BREAK=1 injects a retained Float64Array
 // into the first gated body; the gate MUST reject and the process MUST
 // exit non-zero. A gate that cannot fail is decorative.
@@ -19,6 +23,7 @@
 import {
     createLineChartGL,
     createScatterChartGL,
+    createHeatmapChartGL,
     decimateLTTB,
     attachInteractions
 } from '../../ChartsGL.js';
@@ -158,6 +163,40 @@ function gateDrawLoops(tag, makeChart) {
     }
 }
 
+// ---- Heatmap redraw steady state --------------------------------------
+
+// Slots of the redraw counter: redraws asked for, instanced draws made.
+const _ASKED = 0;
+const _DRAWN = 1;
+
+function gateHeatmapRedraw(tag) {
+    const gl = makeMockGL({ quiet: true });
+    const count = new Int32Array(2);
+    gl.drawArraysInstanced = function () { count[_DRAWN]++; };
+    const dom = installTortureDom(gl);
+    try {
+        const chart = createHeatmapChartGL({
+            values: new Float32Array(256).map(function (_v, i) { return i; }),
+            rows: 16, cols: 16, width: 400, height: 200, background: '#101418'
+        });
+        chart.mount(makeEventCanvas(gl, 400, 200));
+        dom.pump();   // pre-window: the mount draw
+        count.fill(0);
+        const hot = function () {
+            chart.redraw();
+            count[_ASKED]++;
+            dom.pump();
+        };
+        gateBoth(tag, hot, { ops: 4000, warmup: 400 }, { iterations: 4000, batches: 6 }, false);
+        // Progress pin: a lane that never draws would pass both gates.
+        check(count[_ASKED] > 0 && count[_DRAWN] === count[_ASKED],
+            () => tag + ': ' + count[_DRAWN] + ' draws for ' + count[_ASKED] + ' redraws');
+        chart.unmount();
+    } finally {
+        dom.uninstall();
+    }
+}
+
 // ---- A6/A7/A8: pointer storms -----------------------------------------
 
 function gatePointerStorms(prng) {
@@ -241,10 +280,11 @@ export function run() {
         return createScatterChartGL({ data: [{ x: 0, y: 0 }, { x: 1, y: 1 }], width: 400, height: 200 });
     });
     gateDrawLoops('T6.line', function () {
-        return createLineChartGL({ data: [{ x: 0, y: 0 }, { x: 1, y: 1 }], width: 400, height: 200 });
+        return createLineChartGL({ data: [{ x: 0, y: 0 }, { x: 1, y: 1 }], width: 400, height: 200, background: '#101418' });
     });
     gateDrawLoops('T6.scatter', function () {
-        return createScatterChartGL({ data: [{ x: 0, y: 0 }, { x: 1, y: 1 }], width: 400, height: 200 });
+        return createScatterChartGL({ data: [{ x: 0, y: 0 }, { x: 1, y: 1 }], width: 400, height: 200, background: '#101418' });
     });
+    gateHeatmapRedraw('T6.heatmap.redraw');
     gatePointerStorms(prng);
 }

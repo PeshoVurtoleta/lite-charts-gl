@@ -13,7 +13,8 @@ Common config:
   x, y                key | index | (row, i) => number      (line/scatter)
   width, height       number | Signal
   color               '#rgb' | '#rrggbb' | 'rgb(...)'
-  background          same, or null (default: transparent)
+  background          same, or null (default: transparent); parsed once when the
+                      chart is created, never in a draw
 
 Scatter extras: pointSize (px), pointShape ('circle'|'square'|'diamond')
 Heatmap: values (Float32Array + rows/cols, OR number[][]),
@@ -36,7 +37,11 @@ chart.hover              signal({x, y, dataIndex} | null)
 Line/scatter also expose:
   chart.pointCount       live count
   chart.setColor(color)
-  chart.setCapacity(n)   ring buffer capacity in points
+  chart.setCapacity(n)   ring buffer capacity in points; over 2^29 (never tested
+                         at that size) throws RangeError, nothing changes.
+                         config.data over 2^29 throws from mount() (unmount and
+                         build a new chart) or from the data signal's set()
+                         (old data is kept)
   chart.appendPoints(xy) streaming append; first call disposes reactive data path
   chart.clearPoints()    reset ring to empty
 
@@ -123,6 +128,7 @@ cacheUniformLocations(gl, program, names[]) -> Record<name, location>
 createStreamingBuffer(gl, initialCapacityFloats) ->
   { glBuffer, cpuData, capacityFloats, usedFloats, dirty,
     ensureCapacity(n), upload(gl), destroy(gl) }
+  ensureCapacity(n) throws RangeError above 2^30 floats, nothing changes
 computeDomainInto(xy, usedFloats, outFloat64Array4) -> void
 parseColorInto(colorString, outFloat32Array4) -> void
 
@@ -140,7 +146,7 @@ Peer                              Role
 
 ## Testing
 
-npm test          -> node --expose-gc --test --test-reporter=spec test/*.test.js  (142 tests)
+npm test          -> node --expose-gc --test --test-reporter=spec test/*.test.js  (175 tests)
 npm run torture   -> node --expose-gc test/torture.mjs; lite-leak +
                      lite-gc-profiler gates (laws, zero-alloc, lifecycle
                      soak, negative controls) -> prints exactly "ok"

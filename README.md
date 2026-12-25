@@ -142,6 +142,12 @@ chart.clearPoints()
 decimateLTTB(inXY, inCount, targetCount, outXY) -> n  // caller-owned buffers
 ```
 
+`setCapacity` takes at most 2^29 points (never tested at that size: 4 GiB in
+memory and again in GL); above that it throws a `RangeError` and nothing changes.
+`config.data` over the same limit throws from `mount()`: call `unmount()` and
+build a new chart, do not retry `mount()`. On a mounted chart whose `data` is a
+signal, `set()` throws and the chart keeps its old data.
+
 ### Primitives (advanced)
 
 ```js
@@ -255,7 +261,8 @@ window, and `measureAllocs` + `checkAllocs` with `{ maxBytesPerCall: 0 }`
 | ------------------------------ | ------------- | --------- | ----------------------------------------- |
 | `appendPoints` (line, scatter) | 0 B           | 0 B       | none in steady state                      |
 | `decimateLTTB`                 | 0 B           | 0 B       | none                                      |
-| append + draw, redraw (both)   | 0 B           | 0 B       | 1 rAF closure per frame (no `background`) |
+| append + draw, redraw (both)   | 0 B           | 0 B       | 1 rAF closure per frame                   |
+| redraw (heatmap)               | 0 B           | 0 B       | 1 rAF closure per frame                   |
 | pointer storm (hover/pan/wheel)| 0 B           | 0 B       | 1 options object per processed event      |
 
 Structural pins back the numbers: the ring's `Float32Array` identity and
@@ -271,8 +278,10 @@ schedules one rAF closure. Both die young -- the retention gate stays at
 exactly 0 B/call -- and both are queued for removal in [ROADMAP.md](./ROADMAP.md).
 The pointer path also calls `getBoundingClientRect()` per event; cache-aware
 rect handling is a v0.2 candidate.
-A `background` color is outside these gates: every draw parses it again, which
-allocates short-lived regex results and, on scatter, a 4-float array.
+`background` is parsed when the chart is created, and so is the line / scatter
+`color` (`setColor` parses it again). The heatmap `color` is parsed in `mount()`.
+No draw parses a color. `test/background.test.js` gates the background, because
+T6 measures retained bytes and can not see short-lived garbage.
 
 Lifecycle is gated by a 4096-cycle mount/unmount + attach/detach soak with
 independent witnesses: lite-signal graph delta 0 after every cycle (unmount
@@ -337,16 +346,17 @@ notes above).
   `unmount()` surfaces a stale handle (`undefined`), which is the fail-closed
   behavior you want from a torn-down chart.
 - **Fail closed at the edges.** `mount` without WebGL2 throws;
-  `attachAxes`/`attachInteractions` on an unmounted chart throw;
+  `attachAxes`/`attachInteractions` on an unmounted chart throw; `setCapacity`
+  over 2^29 points throws a `RangeError`;
   `linearTicks` rejects a non-Float64Array out buffer; `parseColorInto`
   falls back to opaque black (documented) rather than NaN colors.
 
 ## Testing
 
-**142 deterministic tests, all pass**, plus the torture gate.
+**175 deterministic tests, all pass**, plus the torture gate.
 
 ```bash
-npm test          # 142 node:test cases against a recording mock-GL context
+npm test          # 175 node:test cases against a recording mock-GL context
 npm run torture   # T0 laws, T6 zero-alloc gates, T7 lifecycle soak, T9 controls -> "ok"
 npm run verify    # test + torture, the publish gate
 ```

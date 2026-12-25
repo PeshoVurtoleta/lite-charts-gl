@@ -142,6 +142,9 @@ export function cacheUniformLocations(gl, program, names) {
 // `dirty` uploads the whole live range. The line + scatter rings leave it
 // unset on append and upload only the appended range (see _uploadRing).
 
+// Growth doubles with an int32 shift, which stays positive up to this request.
+const _MAX_BUFFER_FLOATS = 1 << 30;
+
 /**
  * @typedef {Object} StreamingBuffer
  * @property {WebGLBuffer} glBuffer
@@ -149,7 +152,7 @@ export function cacheUniformLocations(gl, program, names) {
  * @property {number} capacityFloats  current CPU/GPU capacity in floats
  * @property {number} usedFloats      how many floats are logically live
  * @property {boolean} dirty          true if the CPU data has changed since last upload
- * @property {(newCapacityFloats: number) => void} ensureCapacity
+ * @property {(newCapacityFloats: number) => void} ensureCapacity  RangeError above 2^30
  * @property {(gl: WebGL2RenderingContext) => void} upload
  * @property {(gl: WebGL2RenderingContext) => void} destroy
  */
@@ -178,6 +181,10 @@ export function createStreamingBuffer(gl, initialCapacityFloats) {
         dirty: false,
         ensureCapacity: function (needed) {
             if (needed <= state.capacityFloats) return;
+            if (needed > _MAX_BUFFER_FLOATS) {
+                throw new RangeError('ensureCapacity: ' + needed +
+                    ' floats is over the limit of ' + _MAX_BUFFER_FLOATS);
+            }
             // Grow to next power-of-2 for amortized O(1) growth.
             let newCap = state.capacityFloats;
             while (newCap < needed) newCap <<= 1;
@@ -209,6 +216,19 @@ export function createStreamingBuffer(gl, initialCapacityFloats) {
         }
     };
     return state;
+}
+
+/**
+ * Ring capacity in points for a setCapacity(n) request: an integer, at least 4.
+ * @throws {RangeError} if n is over half of _MAX_BUFFER_FLOATS (2 floats per point)
+ */
+function _ringCapacity(n) {
+    if (n > _MAX_BUFFER_FLOATS / 2) {
+        throw new RangeError('setCapacity: ' + n +
+            ' points is over the limit of ' + _MAX_BUFFER_FLOATS / 2);
+    }
+    // Clamp before |0, which would wrap a large negative n to a positive one.
+    return Math.max(4, Math.max(0, n) | 0);
 }
 
 /**
@@ -524,8 +544,11 @@ export function createLineChartGL(config) {
     });
     disposers.push(function () { viewEffect(); });
 
-    // Color is resolved once at construction; refreshTheme() can re-do it.
+    // Colors are parsed here, never in a draw; setColor() re-parses the series
+    // color. With no background, bgRgba stays transparent black.
     parseColorInto(cfg.color, colorRgba);
+    const bgRgba = new Float32Array(4);
+    if (cfg.background) parseColorInto(cfg.background, bgRgba);
 
     // Draw coalescing.
     function _scheduleDraw() {
@@ -546,14 +569,7 @@ export function createLineChartGL(config) {
         const w = canvas.width;
         const h = canvas.height;
         gl.viewport(0, 0, w, h);
-        if (cfg.background) {
-            parseColorInto(cfg.background, colorRgba);
-            gl.clearColor(colorRgba[0], colorRgba[1], colorRgba[2], 1);
-            // Re-resolve foreground since we just clobbered colorRgba.
-            parseColorInto(cfg.color, colorRgba);
-        } else {
-            gl.clearColor(0, 0, 0, 0);
-        }
+        gl.clearColor(bgRgba[0], bgRgba[1], bgRgba[2], bgRgba[3]);
         gl.clear(gl.COLOR_BUFFER_BIT);
         if (pointCount < 2) return;   // nothing to draw
 
@@ -688,9 +704,10 @@ export function createLineChartGL(config) {
          * If the new capacity is smaller than the current point count, the
          * OLDEST points are dropped. Safe to call before or after mount,
          * and safe to call mid-stream (existing data is preserved intact).
+         * @throws {RangeError} if n is over 536870912 (2^29); nothing changes
          */
         setCapacity: function (n) {
-            const newCap = Math.max(4, n | 0);
+            const newCap = _ringCapacity(n);
             // No-op if capacity unchanged AND buffer already has room.
             if (newCap === ringCapacity && buffer && buffer.capacityFloats >= newCap * 2) {
                 return;
@@ -1147,7 +1164,10 @@ export function createScatterChartGL(config) {
         activeDomain[3] = (v && v.yMax != null) ? v.yMax : dataDomain[3];
     }
 
+    // Parsed here, never in a draw. No background stays transparent black.
     parseColorInto(cfg.color, colorRgba);
+    const bgRgba = new Float32Array(4);
+    if (cfg.background) parseColorInto(cfg.background, bgRgba);
 
     const dataEffect = effect(function () {
         const raw = dataAccess();
@@ -1213,13 +1233,7 @@ export function createScatterChartGL(config) {
     function _draw() {
         if (!gl || !programEntry || !dataBuffer) return;
         gl.viewport(0, 0, canvas.width, canvas.height);
-        if (cfg.background) {
-            const bg = new Float32Array(4);
-            parseColorInto(cfg.background, bg);
-            gl.clearColor(bg[0], bg[1], bg[2], 1);
-        } else {
-            gl.clearColor(0, 0, 0, 0);
-        }
+        gl.clearColor(bgRgba[0], bgRgba[1], bgRgba[2], bgRgba[3]);
         gl.clear(gl.COLOR_BUFFER_BIT);
         if (pointCount < 1) return;
 
@@ -1328,8 +1342,9 @@ export function createScatterChartGL(config) {
         },
         setPointSize: function (px) { cfg.pointSize = +px || 4; _scheduleDraw(); },
         setPointShape: function (shape) { cfg.pointShape = shape; _scheduleDraw(); },
+        /** @throws {RangeError} if n is over 536870912 (2^29); nothing changes */
         setCapacity: function (n) {
-            const newCap = Math.max(4, n | 0);
+            const newCap = _ringCapacity(n);
             if (newCap === ringCapacity && dataBuffer && dataBuffer.capacityFloats >= newCap * 2) return;
             if (!dataBuffer) {
                 ringCapacity = newCap;
@@ -1546,6 +1561,10 @@ export function createHeatmapChartGL(config) {
     activeDomain[0] = 0; activeDomain[1] = 0;
     activeDomain[2] = cols; activeDomain[3] = rows;
 
+    // Parsed here, never in a draw. No background stays transparent black.
+    const bgRgba = new Float32Array(4);
+    if (cfg.background) parseColorInto(cfg.background, bgRgba);
+
     const sizeEffect = effect(function () {
         const w = widthAccess() | 0;
         const h = heightAccess() | 0;
@@ -1590,13 +1609,7 @@ export function createHeatmapChartGL(config) {
     function _draw() {
         if (!gl || !programEntry || !centersBuffer) return;
         gl.viewport(0, 0, canvas.width, canvas.height);
-        if (cfg.background) {
-            const bg = new Float32Array(4);
-            parseColorInto(cfg.background, bg);
-            gl.clearColor(bg[0], bg[1], bg[2], 1);
-        } else {
-            gl.clearColor(0, 0, 0, 0);
-        }
+        gl.clearColor(bgRgba[0], bgRgba[1], bgRgba[2], bgRgba[3]);
         gl.clear(gl.COLOR_BUFFER_BIT);
 
         gl.useProgram(programEntry.program);
