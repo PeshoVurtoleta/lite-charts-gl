@@ -189,6 +189,11 @@ segments so a scrolling display never shows a diagonal jump; scatter does
 not care about vertex order. The domain refolds over the live ring on every
 append -- O(capacity) arithmetic, zero allocation (see the design notes).
 
+A draw uploads only the points appended since the last upload: one point into
+a full 4,096-point ring sends 8 bytes, not 32 KiB. The whole live range still
+goes up after mount, a `config.data` change, `setCapacity`, `clearPoints` and a
+buffer growth, and when a full ring or more of new points is waiting.
+
 ## Composability with the ecosystem
 
 The full pipeline -- reactive source, decimation, GL chart, axes,
@@ -250,11 +255,12 @@ window, and `measureAllocs` + `checkAllocs` with `{ maxBytesPerCall: 0 }`
 | ------------------------------ | ------------- | --------- | ----------------------------------------- |
 | `appendPoints` (line, scatter) | 0 B           | 0 B       | none in steady state                      |
 | `decimateLTTB`                 | 0 B           | 0 B       | none                                      |
-| append + draw, redraw loop     | 0 B           | 0 B       | 1 closure per coalesced frame             |
+| append + draw, redraw (both)   | 0 B           | 0 B       | 1 rAF closure per frame (no `background`) |
 | pointer storm (hover/pan/wheel)| 0 B           | 0 B       | 1 options object per processed event      |
 
 Structural pins back the numbers: the ring's `Float32Array` identity and
-`byteLength` are asserted unchanged across steady-state append windows, and
+`byteLength` are asserted unchanged across steady-state append windows, the
+append + draw window must upload exactly the floats it appended, and
 the pointer path's scratch is a set of persistent `Float64Array`s written in
 place (the zero-AB-growth rule proves no typed array is born per event).
 
@@ -265,6 +271,8 @@ schedules one rAF closure. Both die young -- the retention gate stays at
 exactly 0 B/call -- and both are queued for removal in [ROADMAP.md](./ROADMAP.md).
 The pointer path also calls `getBoundingClientRect()` per event; cache-aware
 rect handling is a v0.2 candidate.
+A `background` color is outside these gates: every draw parses it again, which
+allocates short-lived regex results and, on scatter, a 4-float array.
 
 Lifecycle is gated by a 4096-cycle mount/unmount + attach/detach soak with
 independent witnesses: lite-signal graph delta 0 after every cycle (unmount
@@ -317,6 +325,9 @@ notes above).
 - **O(capacity) domain refold per append.** `appendPoints` refolds min/max
   over the live ring each call: arithmetic, not allocation. A running
   min/max approximation is the v0.2 fix for extreme append rates.
+- **Uploads follow the append, not the ring.** Line and scatter send only the
+  appended range, in two pieces when it wraps. The claim is bytes sent, counted
+  against the mock GL context; frame time on a real GPU was not measured.
 - **Heatmap values upload once** (STATIC_DRAW): `setValueRange` and
   `setPalette` re-style the same cells; live per-cell value updates are out
   of scope for 0.1.x.
@@ -332,10 +343,10 @@ notes above).
 
 ## Testing
 
-**118 deterministic tests, all pass**, plus the torture gate.
+**142 deterministic tests, all pass**, plus the torture gate.
 
 ```bash
-npm test          # 118 node:test cases against a recording mock-GL context
+npm test          # 142 node:test cases against a recording mock-GL context
 npm run torture   # T0 laws, T6 zero-alloc gates, T7 lifecycle soak, T9 controls -> "ok"
 npm run verify    # test + torture, the publish gate
 ```

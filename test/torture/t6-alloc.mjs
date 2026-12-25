@@ -107,14 +107,23 @@ function gateAppend(tag, makeChart) {
 
 // ---- A4/A5: append+draw composite and redraw steady state -------------
 
-function gateDrawLoops() {
+// Slots of the upload counter: floats sent, points appended.
+const _FLOATS = 0;
+const _POINTS = 1;
+
+function gateDrawLoops(tag, makeChart) {
     const gl = makeMockGL({ quiet: true });
+    const sent = new Int32Array(2);
+    gl.bufferSubData = function (target, dstByte, src, srcOffset, length) {
+        // WebGL2: length 0 means "to the end of the array".
+        sent[_FLOATS] += length === 0 ? src.length - srcOffset : length;
+    };
     const dom = installTortureDom(gl);
     try {
         const canvas = makeEventCanvas(gl, 400, 200);
-        const chart = createLineChartGL({ data: [{ x: 0, y: 0 }, { x: 1, y: 1 }], width: 400, height: 200 });
+        const chart = makeChart();
         chart.mount(canvas);
-        const batch = new Float32Array(32);
+        const batch = new Float32Array(32);   // 16 points per append
         let tick = 0;
         const hotAppendDraw = function () {
             for (let k = 0; k < 32; k += 2) {
@@ -123,17 +132,25 @@ function gateDrawLoops() {
                 tick++;
             }
             chart.appendPoints(batch);
+            sent[_POINTS] += 16;
             dom.pump();   // run the coalesced draw: upload + uniforms + drawArrays
         };
-        hotAppendDraw();
-        gateBoth('T6.appendDraw', hotAppendDraw, { ops: 2000, warmup: 200 }, { iterations: 2000, batches: 6 }, false);
+        hotAppendDraw();   // pre-window: the first draw uploads whole
+        const pool = chart._xy;
+        sent.fill(0);
+        gateBoth(tag + '.appendDraw', hotAppendDraw, { ops: 2000, warmup: 200 }, { iterations: 2000, batches: 6 }, false);
+        check(sent[_POINTS] > 0 && sent[_FLOATS] === 2 * sent[_POINTS],
+            () => tag + '.appendDraw: uploaded ' + sent[_FLOATS] + ' floats for ' + sent[_POINTS] + ' appended points');
+        check(chart._xy === pool, () => tag + '.appendDraw: ring cpuData was replaced during steady-state appends');
 
         const hotRedraw = function () {
             chart.redraw();
             dom.pump();
         };
         hotRedraw();
-        gateBoth('T6.redraw', hotRedraw, { ops: 4000, warmup: 400 }, { iterations: 4000, batches: 6 }, false);
+        sent.fill(0);
+        gateBoth(tag + '.redraw', hotRedraw, { ops: 4000, warmup: 400 }, { iterations: 4000, batches: 6 }, false);
+        check(sent[_FLOATS] === 0, () => tag + '.redraw: uploaded ' + sent[_FLOATS] + ' floats with no new points');
 
         chart.unmount();
     } finally {
@@ -223,6 +240,11 @@ export function run() {
     gateAppend('T6.appendScatter', function () {
         return createScatterChartGL({ data: [{ x: 0, y: 0 }, { x: 1, y: 1 }], width: 400, height: 200 });
     });
-    gateDrawLoops();
+    gateDrawLoops('T6.line', function () {
+        return createLineChartGL({ data: [{ x: 0, y: 0 }, { x: 1, y: 1 }], width: 400, height: 200 });
+    });
+    gateDrawLoops('T6.scatter', function () {
+        return createScatterChartGL({ data: [{ x: 0, y: 0 }, { x: 1, y: 1 }], width: 400, height: 200 });
+    });
     gatePointerStorms(prng);
 }

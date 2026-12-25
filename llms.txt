@@ -95,6 +95,10 @@ Line + scatter ring buffer:
 Line chart draws as TWO LINE_STRIP segments when the ring has wrapped so
 scrolling telemetry doesn't show a diagonal jump.
 
+A draw uploads only the points appended since the last upload (two ranges when
+they wrap). Mount, a config.data change, setCapacity, clearPoints, buffer
+growth, or a full ring of new points upload the whole live range.
+
 Decimation utility:
   decimateLTTB(inXY, inCount, targetCount, outXY) -> count
 
@@ -136,7 +140,7 @@ Peer                              Role
 
 ## Testing
 
-npm test          -> node --expose-gc --test --test-reporter=spec test/*.test.js  (118 tests)
+npm test          -> node --expose-gc --test --test-reporter=spec test/*.test.js  (142 tests)
 npm run torture   -> node --expose-gc test/torture.mjs; lite-leak +
                      lite-gc-profiler gates (laws, zero-alloc, lifecycle
                      soak, negative controls) -> prints exactly "ok"

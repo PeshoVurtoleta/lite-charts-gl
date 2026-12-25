@@ -2,9 +2,10 @@
 // -------------------------------------------------------------------
 // WebGL2 chart companion to @zakkster/lite-charts. GPU-projected data
 // series for the 100k-1M point range where Canvas2D chokes. Zero-GC
-// render path: streaming vertex buffer with dirty-flag uploads, four
-// scalar uniforms drive per-frame projection in the vertex shader,
-// program cache compiles shaders exactly once per chart-type/kernel.
+// render path: streaming vertex buffer with dirty-flag uploads (only the
+// appended range after appendPoints), four scalar uniforms drive per-frame
+// projection in the vertex shader, program cache compiles shaders exactly
+// once per chart-type/kernel.
 //
 // Sibling to @zakkster/lite-charts (v1.16.0): identical config shape,
 // identical `chart.view` signal, identical Scale duck-type. Users
@@ -138,6 +139,8 @@ export function cacheUniformLocations(gl, program, names) {
 // A wrapper around a WebGLBuffer that owns a Float32Array view. When
 // data changes, mark dirty; the render pass uploads via bufferSubData
 // (not bufferData) so the GPU can keep the same GL buffer object.
+// `dirty` uploads the whole live range. The line + scatter rings leave it
+// unset on append and upload only the appended range (see _uploadRing).
 
 /**
  * @typedef {Object} StreamingBuffer
@@ -206,6 +209,27 @@ export function createStreamingBuffer(gl, initialCapacityFloats) {
         }
     };
     return state;
+}
+
+/**
+ * Flush a ring buffer before a draw. A dirty buffer uploads whole;
+ * otherwise only the `pending` points written before slot `head` go up,
+ * in two ranges when they wrap. While the buffer is not dirty, callers
+ * keep pending < cap.
+ */
+function _uploadRing(gl, buf, pending, head, cap) {
+    if (buf.dirty) { buf.upload(gl); return; }
+    if (pending === 0) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf.glBuffer);
+    const start = head - pending;
+    if (start >= 0) {
+        gl.bufferSubData(gl.ARRAY_BUFFER, start * 8, buf.cpuData, start * 2, pending * 2);
+        return;
+    }
+    const tail = start + cap;
+    gl.bufferSubData(gl.ARRAY_BUFFER, tail * 8, buf.cpuData, tail * 2, -start * 2);
+    // Length 0 means "to the end of the array" in WebGL2, not "nothing".
+    if (head > 0) gl.bufferSubData(gl.ARRAY_BUFFER, 0, buf.cpuData, 0, head * 2);
 }
 
 // -------------------------------------------------------------------
@@ -419,6 +443,7 @@ export function createLineChartGL(config) {
     let ringHead = 0;
     let ringCapacity = 2048;
     let ringWrapped = false;
+    let pendingPoints = 0;   // appended since the last upload
     let streaming = false;
     let disposed = false;
     const disposers = [];
@@ -535,7 +560,8 @@ export function createLineChartGL(config) {
         gl.useProgram(programEntry.program);
         gl.bindVertexArray(vao);
         // Flush any pending buffer changes.
-        buffer.upload(gl);
+        _uploadRing(gl, buffer, pendingPoints, ringHead, ringCapacity);
+        pendingPoints = 0;
         // Uniforms.
         gl.uniform4f(programEntry.uniforms.uDomain,
             activeDomain[0], activeDomain[1], activeDomain[2], activeDomain[3]);
@@ -734,7 +760,7 @@ export function createLineChartGL(config) {
             const src = xy.length !== undefined ? xy : null;
             if (!src) return;
             const nNew = src.length >> 1;
-            if (nNew === 0) return;
+            if (nNew <= 0) return;
             // Switch to streaming mode on first append.
             if (!streaming) {
                 streaming = true;
@@ -752,6 +778,12 @@ export function createLineChartGL(config) {
             if (buffer.capacityFloats < ringCapacity * 2) {
                 buffer.ensureCapacity(ringCapacity * 2);
             }
+            // A batch that threw midway left ringHead past the live range,
+            // out of reach of any whole upload since: go whole again.
+            if (pointCount !== (ringWrapped ? ringCapacity : ringHead)) buffer.dirty = true;
+            // Counted before the writes, so a batch that throws is covered.
+            pendingPoints += nNew;
+            if (pendingPoints >= ringCapacity) { buffer.dirty = true; pendingPoints = 0; }
             const cpu = buffer.cpuData;
             for (let i = 0; i < nNew; i++) {
                 cpu[ringHead * 2]     = src[i * 2];
@@ -764,7 +796,6 @@ export function createLineChartGL(config) {
             }
             pointCount = ringWrapped ? ringCapacity : ringHead;
             buffer.usedFloats = pointCount * 2;
-            buffer.dirty = true;
             // Re-fold domain from the whole live ring. O(N) per append is
             // fine for typical stream batches; for extremely hot loops a
             // running min/max approximation lives in the v1.1 roadmap.
@@ -1102,6 +1133,7 @@ export function createScatterChartGL(config) {
     let ringHead = 0;
     let ringCapacity = 2048;
     let ringWrapped = false;
+    let pendingPoints = 0;   // appended since the last upload
     let streaming = false;
     let disposed = false;
     const disposers = [];
@@ -1193,7 +1225,8 @@ export function createScatterChartGL(config) {
 
         gl.useProgram(programEntry.program);
         gl.bindVertexArray(vao);
-        dataBuffer.upload(gl);
+        _uploadRing(gl, dataBuffer, pendingPoints, ringHead, ringCapacity);
+        pendingPoints = 0;
 
         const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
         const halfPx = (cfg.pointSize || 4) * 0.5 * dpr;
@@ -1342,7 +1375,7 @@ export function createScatterChartGL(config) {
         appendPoints: function (xy) {
             if (!dataBuffer || xy == null || xy.length === 0) return;
             const nNew = xy.length >> 1;
-            if (nNew === 0) return;
+            if (nNew <= 0) return;
             if (!streaming) {
                 streaming = true;
                 for (let i = 0; i < disposers.length; i++) {
@@ -1356,6 +1389,12 @@ export function createScatterChartGL(config) {
             if (dataBuffer.capacityFloats < ringCapacity * 2) {
                 dataBuffer.ensureCapacity(ringCapacity * 2);
             }
+            // A batch that threw midway left ringHead past the live range,
+            // out of reach of any whole upload since: go whole again.
+            if (pointCount !== (ringWrapped ? ringCapacity : ringHead)) dataBuffer.dirty = true;
+            // Counted before the writes, so a batch that throws is covered.
+            pendingPoints += nNew;
+            if (pendingPoints >= ringCapacity) { dataBuffer.dirty = true; pendingPoints = 0; }
             const cpu = dataBuffer.cpuData;
             for (let i = 0; i < nNew; i++) {
                 cpu[ringHead * 2]     = xy[i * 2];
@@ -1368,7 +1407,6 @@ export function createScatterChartGL(config) {
             }
             pointCount = ringWrapped ? ringCapacity : ringHead;
             dataBuffer.usedFloats = pointCount * 2;
-            dataBuffer.dirty = true;
             computeDomainInto(cpu, pointCount * 2, dataDomain);
             _updateActiveDomain();
             domainVersion.set(domainVersion.peek() + 1);

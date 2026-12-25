@@ -4,6 +4,32 @@ All notable changes to `@zakkster/lite-charts-gl` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **Line and scatter upload only what was appended.** A draw after
+  `appendPoints` used to send the whole live ring; it now sends the points
+  appended since the last upload, in two ranges when they wrap. One point into
+  a full 4,096-point ring sends 8 bytes; it was 32,768. Mount, a `config.data`
+  change, `setCapacity`, `clearPoints`, a buffer growth, and a full ring or
+  more of waiting points still upload the whole live range. The exported
+  `createStreamingBuffer` is unchanged. These are bytes sent, counted against
+  the mock GL context; frame time was not measured.
+- **`appendPoints` ignores an array-like with a negative `length`.** On a first
+  append it used to switch the chart to streaming mode and schedule a draw.
+
+### Tests
+
+- 118 -> 142: `test/ring-upload.test.js` compares a mock GL buffer that really
+  stores its floats with the chart's ring after every drawn frame (seeded
+  fuzz, line and scatter), pins the exact byte ranges, and pins every other
+  recorded GL call to the c684f09 / d35c01b2 build by hash. All 118 earlier
+  tests pass unmodified.
+- Torture T6 now gates append + draw and redraw for scatter as well as line,
+  and fails unless the append + draw window uploads exactly the floats appended,
+  and redraw none.
+
 ## [0.1.0] - 2026-09
 
 First publishable release: the alpha surface, gated. No feature work -- this
